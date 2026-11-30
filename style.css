@@ -7,16 +7,16 @@
 
 :root {
   /* Background palette (overwritten at runtime from the photo) */
-  --bg-0: #070e0d;                 /* page base, near black with a teal cast */
-  --tint-1: hsl(174 34% 24%);      /* teal (from the hijab)               */
-  --tint-2: hsl(40 48% 24%);       /* warm gold (from the stage curtain)  */
-  --tint-3: hsl(352 40% 22%);      /* rose (from the flowers and dress)   */
+  --bg-0: #14211f;                 /* page base (only seen while loading)  */
+  --tint-1: hsl(174 34% 34%);      /* teal (from the hijab)               */
+  --tint-2: hsl(40 55% 36%);       /* warm gold (from the stage curtain)  */
+  --tint-3: hsl(352 45% 32%);      /* rose (from the flowers and dress)   */
   --accent: hsl(174 36% 62%);      /* UI accent                           */
   --glow: hsl(174 40% 40%);        /* soft light behind the portrait      */
 
   --text: rgba(238, 234, 224, 0.92);
   --text-dim: rgba(238, 234, 224, 0.62);
-  --glass: rgba(8, 16, 15, 0.52);
+  --glass: rgba(18, 28, 26, 0.42);
   --glass-border: rgba(255, 255, 255, 0.10);
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -130,17 +130,15 @@ body.is-ready { opacity: 1; }
   to   { transform: translate3d(-70%, -35%, 0) scale(1.1); }
 }
 
-.bg__particles {
-  position: absolute;
+/* Light specks floating above the portrait ("screen" blending only brightens) */
+.fx-particles {
+  position: fixed;
   inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
-}
-
-.bg__vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+  mix-blend-mode: screen;
 }
 
 /* ==========================================================================
@@ -155,11 +153,7 @@ body.is-ready { opacity: 1; }
   overflow: hidden;                  /* the glow must never widen the page */
   height: 100vh;                     /* fallback */
   height: 100dvh;                    /* mobile browsers with moving toolbars */
-  padding:
-    calc(var(--safe-top) + 12px)
-    calc(var(--safe-right) + 12px)
-    calc(var(--safe-bottom) + 12px)
-    calc(var(--safe-left) + 12px);
+  padding: 0;                        /* the portrait fills the screen edge to edge */
 }
 
 .portrait {
@@ -172,29 +166,12 @@ body.is-ready { opacity: 1; }
   max-height: 100%;
 }
 
-/* Soft coloured glow behind the portrait */
-.portrait::before {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  z-index: -1;
-  background: radial-gradient(ellipse at 50% 42%, var(--glow) 0%, transparent 62%);
-  opacity: 0.16;
-  animation: glow-pulse 9s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes glow-pulse {
-  0%, 100% { opacity: 0.12; }
-  50%      { opacity: 0.2; }
-}
-
 /* The canvas size is set by script.js so the photo's proportions are kept exactly. */
 .portrait__canvas {
   display: block;
   max-width: 100%;
   opacity: 0;
-  transform-origin: 50% 40%;
+  transform-origin: 50% 36%;
   transition: opacity 0.6s ease;
 }
 
@@ -206,7 +183,7 @@ body.is-ready { opacity: 1; }
 
 @keyframes breathe {
   0%, 100% { transform: scale(1); }
-  50%      { transform: scale(1.007); }
+  50%      { transform: scale(1.012); }
 }
 
 .portrait__message {
@@ -397,10 +374,6 @@ body.is-ready { opacity: 1; }
 /* Phones held sideways: very little height, so keep the control compact */
 @media (orientation: landscape) and (max-height: 500px) {
   :root { --btn: 40px; --ui-gap: 10px; }
-  .stage {
-    padding-top: calc(var(--safe-top) + 6px);
-    padding-bottom: calc(var(--safe-bottom) + 6px);
-  }
   .music__eq { display: none; }
   .music { padding: 2px 4px; }
 }
@@ -414,7 +387,6 @@ body.is-ready { opacity: 1; }
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
   .bg__blob,
-  .portrait::before,
   .portrait__canvas.is-visible,
   .music[data-state="playing"] .music__eq i,
   .music[data-state="blocked"] #music-toggle { animation: none !important; }
@@ -425,7 +397,7 @@ body.is-ready { opacity: 1; }
    ========================================================================== */
 body.is-calibrating { overflow: auto; }
 body.is-calibrating .stage,
-body.is-calibrating .bg__particles { display: none; }
+body.is-calibrating .fx-particles { display: none; }
 
 .calibrator {
   position: relative;

@@ -5,15 +5,16 @@
  * through a local server or publish the folder on GitHub Pages.
  *
  * How it works, in short:
- *   1. The photograph is loaded and cropped around the face (the crop is
- *      calculated from the measured eye positions, so it is never stretched).
- *   2. The crop is down-sampled to a small grid. Every grid cell becomes one
- *      ASCII character: its brightness chooses the character (sparse → dense)
- *      and the cell's ORIGINAL colour is used to draw it.
+ *   1. The photograph (with its background) is fitted to the screen. Only
+ *      the edges are trimmed to the screen's shape, keeping the face in
+ *      view, so it is never stretched.
+ *   2. The picture is divided into a fine grid of tiny cells. Every cell
+ *      becomes one ASCII character: its brightness chooses the character
+ *      (sparse → dense) and the cell's ORIGINAL colour is used to draw it.
  *   3. The still portrait is rendered once to an off-screen canvas. Each
  *      animation frame copies that image and adds lightweight effects on top:
- *      a shimmer band, gentle colour wash, character "sparkles" (never on the
- *      face), and natural eye blinks drawn exactly over the eye cells.
+ *      a shimmer band, gentle colour wash, sparkles and twinkles (never on
+ *      the face), and natural eye blinks drawn exactly over the eye cells.
  *   4. Music is handled separately so audio and animation never affect
  *      each other.
  *
@@ -48,17 +49,23 @@
       height: 0.14,  // visible eye opening height, × distance between the eyes
     },
 
-    // Portrait framing, in multiples of the distance between the eyes (d).
-    // width: crop width · above: space above the eyes · height: crop height.
-    framing: { width: 4.9, above: 2.0, height: 6.3 },
-    // Or set an explicit crop as fractions of the photo: { x, y, w, h }.
+    // How the photograph (including its background) fills the screen:
+    //   'cover'   – fills the whole screen. Edges of the photo are trimmed to
+    //               match the screen shape, always keeping the face in view.
+    //   'contain' – shows the entire photo, centred, with a small margin.
+    // Either way the photo is only trimmed, never stretched or squashed.
+    fit: 'cover',
+    focusY: 0.36,          // 'cover': where the eyes sit vertically (0 = top, 1 = bottom)
+    // Optional: use only part of the photo, as fractions { x, y, w, h }.
     crop: null,
 
     grid: {
-      targetCellPx: 6.2,   // desired on-screen width of one character (CSS px)
-      minCols: 70,         // never fewer columns (keeps the face recognisable on phones)
-      maxCols: 132,        // never more columns (keeps it light and readable)
-      lowPowerMaxCols: 100,
+      targetCellPx: 3.4,   // on-screen width of one character in CSS px (tiny, about two dots)
+      minCols: 100,        // never fewer columns (keeps the face recognisable on phones)
+      maxCols: 720,
+      maxCells: 130000,    // upper limit of characters, for speed
+      lowPowerMaxCells: 75000,
+      maxCanvasPixels: 9e6, // limit for very large / high-resolution screens
       cellAspect: 1.72,    // character cell height ÷ width
     },
 
@@ -72,23 +79,24 @@
     // Each cell also gets a soft, low-opacity wash of its own colour under the
     // character. This keeps the portrait's colours and the face readable at
     // small sizes, while the characters carry the detail.
-    cellFill: 0.45,
-    glyphBoost: 1.15,      // characters are thin, so lift their brightness slightly (hue unchanged)
+    cellFill: 0.62,
+    glyphBoost: 1.32,      // characters are thin, so lift their brightness (hue unchanged)
     edgeChars: true,       // use - / | \ along strong edges for crisper detail
     edgeThreshold: 0.5,    // 0..1, higher = fewer edge characters
-    charGamma: 0.85,       // < 1 brightens character choice, > 1 darkens it
+    charGamma: 0.8,        // < 1 brightens character choice, > 1 darkens it
 
     fontFamily: 'ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace',
     fontWeight: 700,
 
-    gradientTint: 0.10,    // subtle artistic gradient on NON-face characters (0..1)
-    vignette: { inner: 0.76, outer: 1.02, shape: 3 }, // soft fade only near the edges
+    gradientTint: 0.08,    // subtle artistic gradient on NON-face characters (0..1)
 
     fps: 30,
     lowPowerFps: 24,
-    intro: { duration: 1700 },
-    sparkle: { perSecondPer1000Cells: 3.5, life: 1100, max: 80 },
-    shimmer: { period: 9000, travel: 0.45, strength: 0.16 },
+    intro: { duration: 1400 },
+    sparkle: { perSecondPer1000Cells: 2.2, life: 1300, max: 260 }, // soft character changes outside the face
+    glints: { perMegapixel: 14, base: 2, max: 40 },                // star-like twinkles on bright background areas
+    shimmer: { period: 8000, travel: 0.5, strength: 0.26 },
+    particles: true,       // floating light specks over the background (never over the face)
     blink: {
       minGap: 2300,          // ms between blinks (randomised)
       maxGap: 6800,
@@ -248,31 +256,27 @@
     };
   }
 
-  /** Crop rectangle in photo pixels, either explicit or framed around the eyes. */
-  function computeCrop(img, eyes) {
+  /** The usable part of the photo: the whole photo, or CONFIG.crop. */
+  function computeRegion(img) {
     const W = img.naturalWidth;
     const H = img.naturalHeight;
-    let c;
-    if (CONFIG.crop) {
-      c = { x: CONFIG.crop.x * W, y: CONFIG.crop.y * H, w: CONFIG.crop.w * W, h: CONFIG.crop.h * H };
-    } else {
-      const f = CONFIG.framing;
-      c = { w: f.width * eyes.d, h: f.height * eyes.d };
-      c.x = eyes.mid.x - c.w / 2;
-      c.y = eyes.mid.y - f.above * eyes.d;
-    }
-    // Keep the crop inside the photo (shift first, shrink only if needed).
-    // Width and height shrink together so the aspect ratio never changes.
-    const scale = Math.min(1, W / c.w, H / c.h);
-    if (scale < 1) {
-      const cx = c.x + c.w / 2;
-      const cy = c.y + c.h / 2;
-      c.w *= scale; c.h *= scale;
-      c.x = cx - c.w / 2; c.y = cy - c.h / 2;
-    }
-    c.x = clamp(c.x, 0, W - c.w);
-    c.y = clamp(c.y, 0, H - c.h);
-    return c;
+    if (!CONFIG.crop) return { x: 0, y: 0, w: W, h: H };
+    return { x: CONFIG.crop.x * W, y: CONFIG.crop.y * H, w: CONFIG.crop.w * W, h: CONFIG.crop.h * H };
+  }
+
+  /**
+   * The largest part of the photo with the given shape (width ÷ height),
+   * positioned so the face stays in view. Only trimming — never stretching.
+   */
+  function cropForAspect(aspect) {
+    const R = state.region;
+    let w = R.w;
+    let h = w / aspect;
+    if (h > R.h) { h = R.h; w = h * aspect; }
+    const f = state.eyes.mid;
+    const x = clamp(f.x - w / 2, R.x, R.x + R.w - w);
+    const y = clamp(f.y - h * CONFIG.focusY, R.y, R.y + R.h - h);
+    return { x, y, w, h };
   }
 
   /**
@@ -320,19 +324,19 @@
     const [h2, s2] = hues[1];
     const [h3, s3] = hues[2];
     const root = document.documentElement.style;
-    root.setProperty('--bg-0', hslCss(h1, Math.min(s1, 0.35), 0.045));
-    root.setProperty('--tint-1', hslCss(h1, Math.min(s1, 0.5), 0.24));
-    root.setProperty('--tint-2', hslCss(h2, Math.min(s2, 0.55), 0.24));
-    root.setProperty('--tint-3', hslCss(h3, Math.min(s3, 0.5), 0.22));
+    root.setProperty('--bg-0', hslCss(h1, Math.min(s1, 0.35), 0.10));
+    root.setProperty('--tint-1', hslCss(h1, Math.min(s1, 0.5), 0.34));
+    root.setProperty('--tint-2', hslCss(h2, Math.min(s2, 0.55), 0.36));
+    root.setProperty('--tint-3', hslCss(h3, Math.min(s3, 0.5), 0.32));
     root.setProperty('--accent', hslCss(h1, Math.min(s1, 0.45), 0.62));
     root.setProperty('--glow', hslCss(h1, Math.min(s1, 0.45), 0.40));
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', hslCss(h1, Math.min(s1, 0.35), 0.045));
+    if (meta) meta.setAttribute('content', hslCss(h1, Math.min(s1, 0.35), 0.10));
 
     return {
       top: hslToRgb(h1, Math.min(s1, 0.5), 0.62),     // gradient colour at the top
       bottom: hslToRgb(h2, Math.min(s2, 0.55), 0.62), // gradient colour at the bottom
-      lights: [hslToRgb(h1, 0.45, 0.72), hslToRgb(h2, 0.55, 0.70), hslToRgb(h3, 0.45, 0.72)],
+      lights: [hslToRgb(h1, 0.5, 0.8), hslToRgb(h2, 0.7, 0.78), hslToRgb(h3, 0.55, 0.8)],
     };
   }
 
@@ -340,23 +344,44 @@
    * 5. LAYOUT: choose display size and grid resolution for this screen
    * ======================================================================== */
   function computeLayout() {
-    const cs = getComputedStyle(els.stage);
-    const availW = els.stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const availH = els.stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    const aspect = state.crop.w / state.crop.h;
+    const vw = els.stage.clientWidth;
+    const vh = els.stage.clientHeight;
+    let w;
+    let h;
+    if (CONFIG.fit === 'contain') {
+      // Whole photo, centred with a small margin.
+      state.crop = { ...state.region };
+      const aspect = state.crop.w / state.crop.h;
+      w = Math.min(vw * 0.96, vh * 0.92 * aspect);
+      h = w / aspect;
+    } else {
+      // Fill the screen; trim the photo to the screen's shape around the face.
+      w = vw;
+      h = vh;
+      state.crop = cropForAspect(w / h);
+    }
+    w = Math.max(120, Math.floor(w));
+    h = Math.max(120, Math.floor(h));
+    // Re-match the crop to the rounded size so proportions stay exact.
+    if (CONFIG.fit !== 'contain') state.crop = cropForAspect(w / h);
+    else h = Math.round(w * state.crop.h / state.crop.w);
 
-    // Largest size that fits while keeping the photo's exact proportions.
-    let w = Math.min(availW, availH * aspect);
-    w = Math.max(160, Math.floor(w));
-    const h = w / aspect;
-
-    const maxCols = LOW_POWER ? CONFIG.grid.lowPowerMaxCols : CONFIG.grid.maxCols;
-    const cols = clamp(Math.round(w / CONFIG.grid.targetCellPx), CONFIG.grid.minCols, maxCols);
+    // Grid: tiny characters, within the speed limits.
+    const g = CONFIG.grid;
+    let cols = clamp(Math.round(w / g.targetCellPx), g.minCols, g.maxCols);
+    let rows = Math.max(10, Math.round(h / ((w / cols) * g.cellAspect)));
+    const maxCells = LOW_POWER ? g.lowPowerMaxCells : g.maxCells;
+    if (cols * rows > maxCells) {
+      const k = Math.sqrt((cols * rows) / maxCells);
+      cols = Math.max(g.minCols, Math.round(cols / k));
+      rows = Math.max(10, Math.round(h / ((w / cols) * g.cellAspect)));
+    }
     const cellW = w / cols;
-    const rows = Math.max(10, Math.round(h / (cellW * CONFIG.grid.cellAspect)));
     const cellH = h / rows; // exact, so the grid covers the crop with no stretching
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2); // sharp text, capped for speed
+    // Sharp text on high-density screens, capped so huge screens stay fast.
+    const maxPx = LOW_POWER ? g.maxCanvasPixels * 0.55 : g.maxCanvasPixels;
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(maxPx / (w * h))));
     return { w, h, cols, rows, cellW, cellH, dpr };
   }
 
@@ -449,12 +474,7 @@
         const fe = Math.hypot((px - faceC.x) / faceR.x, (py - faceC.y) / faceR.y);
         face[i] = 1 - smoothstep(0.8, 1.15, fe);
 
-        // Soft oval vignette so the rectangle melts into the background.
-        const nx = ((col + 0.5) / cols) * 2 - 1;
-        const ny = ((row + 0.5) / rows) * 2 - 1;
-        const sp = CONFIG.vignette.shape; // superellipse: squarer than a circle
-        const ve = Math.pow(Math.pow(Math.abs(nx), sp) + Math.pow(Math.abs(ny), sp), 1 / sp);
-        alpha[i] = Math.max(face[i], 1 - smoothstep(CONFIG.vignette.inner, CONFIG.vignette.outer, ve));
+        alpha[i] = 1; // the whole photo, background included, is shown at full strength
 
         const cx = (col + 0.5) * cellW;
         const cy = (row + 0.5) * cellH;
@@ -577,13 +597,16 @@
     // --- Cells allowed to "sparkle": visible, not face, not eyes
     const eyeSet = new Set(eyeCells.map((c) => c.i));
     const cand = [];
+    const bright = [];
     for (let i = 0; i < n; i++) {
-      if (chars[i] !== ' ' && face[i] < 0.02 && alpha[i] > 0.25 && !eyeSet.has(i)) cand.push(i);
+      if (face[i] > 0.02 || eyeSet.has(i)) continue;
+      if (chars[i] !== ' ' && alpha[i] > 0.25) cand.push(i);
+      if (ln[i] > 0.72) bright.push(i);
     }
 
     return {
       ...L, n, chars, rampIdx, rgb, colorStr, alpha, face, dist, maxDist, faceCss,
-      eyeCells, eyeBounds, candidates: Int32Array.from(cand),
+      eyeCells, eyeBounds, candidates: Int32Array.from(cand), brightCells: Int32Array.from(bright),
       faceEllipse: {
         x: (faceC.x - crop.x) / crop.w * L.w,
         y: (faceC.y - crop.y) / crop.h * L.h,
@@ -618,17 +641,20 @@
     state.baseCtx = state.base.getContext('2d');
     state.under = makeCanvas(bw, bh);   // soft colour wash under the characters
     state.closed = makeCanvas(bw, bh);  // the same portrait with closed eyes (for blinking)
-    state.fx = makeCanvas(bw, bh);
+    // Effects are smooth gradients, so half resolution is plenty (and faster).
+    const fw = Math.max(1, Math.round(bw / 2));
+    const fh = Math.max(1, Math.round(bh / 2));
+    state.fx = makeCanvas(fw, fh);
     state.fxCtx = state.fx.getContext('2d');
 
     // Effect mask: white everywhere except a feathered hole over the face,
     // so shimmer and colour wash never change the face.
-    state.mask = makeCanvas(bw, bh);
+    state.mask = makeCanvas(fw, fh);
     const m = state.mask.getContext('2d');
     m.fillStyle = '#fff';
-    m.fillRect(0, 0, bw, bh);
+    m.fillRect(0, 0, fw, fh);
     m.globalCompositeOperation = 'destination-out';
-    m.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+    m.setTransform(fw / G.w, 0, 0, fh / G.h, 0, 0);
     const fe = G.faceEllipse;
     m.translate(fe.x, fe.y);
     m.scale(fe.rx, fe.ry);
@@ -765,6 +791,12 @@
     const G = buildGrid(L);
     state.grid = G;
     setupCanvases(G);
+    // Tell the floating specks where the face is on screen (after layout).
+    requestAnimationFrame(() => {
+      const r = els.canvas.getBoundingClientRect();
+      const fe = G.faceEllipse;
+      particles.face = { x: r.left + fe.x, y: r.top + fe.y, rx: fe.rx * 1.05, ry: fe.ry * 1.05 };
+    });
     renderBase(G);
     sparkles.length = 0;
     drawPortrait(performance.now());
@@ -887,12 +919,51 @@
       restoreCell(ctx, G, x, y);
       ctx.fillStyle = rgba(r, g, b, a * (1 - e));
       ctx.fillText(G.chars[i], x + G.cellW / 2, y + G.cellH / 2);
-      ctx.fillStyle = rgba(lerp(r, 255, 0.35 * e), lerp(g, 250, 0.35 * e), lerp(b, 235, 0.35 * e), a * e);
+      ctx.fillStyle = rgba(lerp(r, 255, 0.6 * e), lerp(g, 250, 0.6 * e), lerp(b, 235, 0.6 * e), a * e);
       ctx.fillText(s.alt, x + G.cellW / 2, y + G.cellH / 2);
     }
   }
 
-  /** Shimmer band + slow colour wash, applied only to characters, never the face. */
+  /**
+   * Twinkles: small star-like glints that appear and fade on the bright parts
+   * of the background (lights, gold decoration, flowers). Never on the face.
+   */
+  const glints = [];
+  let glintBudget = 0;
+  function updateAndDrawGlints(ctx, G, now, dt) {
+    if (state.reducedMotion || !G.brightCells.length) return;
+    const perSecond = CONFIG.glints.perMegapixel * (G.w * G.h) / 1e6 + CONFIG.glints.base;
+    glintBudget += (dt / 1000) * perSecond;
+    while (glintBudget >= 1) {
+      glintBudget -= 1;
+      if (glints.length >= CONFIG.glints.max) continue;
+      glints.push({
+        i: G.brightCells[(Math.random() * G.brightCells.length) | 0],
+        start: now,
+        life: rand(900, 1700),
+        size: rand(2.2, 4.2),
+        ch: Math.random() < 0.6 ? '+' : '*',
+      });
+    }
+    if (!glints.length) return;
+    const fontPx = Math.min(G.cellW / state.advance, G.cellH);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = glints.length - 1; k >= 0; k--) {
+      const s = glints[k];
+      const p = (now - s.start) / s.life;
+      if (p >= 1) { glints.splice(k, 1); continue; }
+      const e = Math.pow(Math.sin(Math.PI * p), 2);
+      const col = s.i % G.cols;
+      const row = (s.i / G.cols) | 0;
+      ctx.font = `${CONFIG.fontWeight} ${(fontPx * s.size).toFixed(1)}px ${CONFIG.fontFamily}`;
+      ctx.fillStyle = `rgba(255,240,205,${(0.85 * e).toFixed(3)})`;
+      ctx.fillText(s.ch, (col + 0.5) * G.cellW, (row + 0.5) * G.cellH);
+    }
+    ctx.restore();
+  }
+
+  /** Shimmer band + slow colour wash: brightens everything except the face. */
   function drawEffects(now) {
     const g = state.fxCtx;
     const W = state.fx.width;
@@ -906,8 +977,8 @@
     const top = state.palette.top;
     const bottom = state.palette.bottom;
     const wash = g.createLinearGradient(0, 0, W * 0.4, H);
-    wash.addColorStop(0, rgba(top[0], top[1], top[2], 0.04 + 0.05 * k));
-    wash.addColorStop(1, rgba(bottom[0], bottom[1], bottom[2], 0.04 + 0.05 * (1 - k)));
+    wash.addColorStop(0, rgba(top[0], top[1], top[2], 0.06 + 0.07 * k));
+    wash.addColorStop(1, rgba(bottom[0], bottom[1], bottom[2], 0.06 + 0.07 * (1 - k)));
     g.fillStyle = wash;
     g.fillRect(0, 0, W, H);
 
@@ -932,11 +1003,11 @@
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(state.mask, 0, 0);
 
-    // …and apply it only where characters already exist (source-atop).
+    // …and apply it with "screen" blending, which can only brighten.
     const ctx = state.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.drawImage(state.fx, 0, 0);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.drawImage(state.fx, 0, 0, els.canvas.width, els.canvas.height);
     ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -956,7 +1027,11 @@
     }
 
     const ramp = state.ramp;
-    for (let i = 0; i < G.n; i++) {
+    // With tiny characters there can be many thousands on the "decoding"
+    // ring; draw an evenly spread subset so the intro stays smooth.
+    const stride = Math.max(1, Math.round(G.n / 22000));
+    const offset = (Math.random() * stride) | 0;
+    for (let i = offset; i < G.n; i += stride) {
       const dd = G.dist[i];
       if (dd < R - ring || dd >= R || G.chars[i] === ' ') continue;
       const col = i % G.cols;
@@ -1017,6 +1092,10 @@
 
     drawEyelids(ctx, G, state.introStart === null ? blinkClosure(now) : 0);
     drawEffects(now);
+    if (state.introStart === null) {
+      prepText(ctx, G);
+      updateAndDrawGlints(ctx, G, now, dt);
+    }
     if (DEBUG) {
       prepText(ctx, G);
       drawDebug(ctx, G);
@@ -1031,10 +1110,11 @@
     ctx: null,
     w: 0,
     h: 0,
-    colors: [[118, 194, 184], [214, 180, 110], [214, 140, 150]],
+    colors: [[150, 220, 210], [255, 214, 140], [255, 175, 185], [255, 244, 220]],
+    face: null,   // face area in screen pixels; specks fade out there
 
     init() {
-      const c = $('#bg-canvas');
+      const c = $('#fx-particles');
       if (!c) return;
       this.canvas = c;
       this.ctx = c.getContext('2d');
@@ -1048,7 +1128,7 @@
       this.canvas.width = this.w;    // 1× resolution is plenty for soft particles
       this.canvas.height = this.h;
       const count = clamp(Math.round((this.w * this.h) / 26000), 14, LOW_POWER ? 34 : 64);
-      const glyphs = ".:+*'`-~^";
+      const glyphs = ".:+*'`";
       this.items = Array.from({ length: count }, () => ({
         x: Math.random() * this.w,
         y: Math.random() * this.h,
@@ -1056,9 +1136,9 @@
         speed: rand(5, 16),
         sway: rand(6, 20),
         phase: rand(0, Math.PI * 2),
-        alpha: rand(0.05, 0.2),
+        alpha: rand(0.22, 0.6),
         ch: glyphs[(Math.random() * glyphs.length) | 0],
-        color: (Math.random() * 3) | 0,
+        color: (Math.random() * 4) | 0,
       })).sort((a, b) => a.size - b.size);
       this.draw(performance.now(), 0);
     },
@@ -1079,8 +1159,15 @@
         }
         const x = p.x + (state.reducedMotion ? 0 : Math.sin(now / 3000 + p.phase) * p.sway);
         const tw = state.reducedMotion ? 1 : 0.6 + 0.4 * Math.sin(now / 1700 + p.phase * 3);
+        // Fade out over the face so nothing ever covers the facial features.
+        let keep = 1;
+        if (this.face) {
+          const fe = Math.hypot((x - this.face.x) / this.face.rx, (p.y - this.face.y) / this.face.ry);
+          keep = smoothstep(1.0, 1.5, fe);
+          if (keep <= 0) continue;
+        }
         const c = this.colors[p.color];
-        g.fillStyle = rgba(c[0], c[1], c[2], p.alpha * tw);
+        g.fillStyle = rgba(c[0], c[1], c[2], p.alpha * tw * keep);
         g.fillText(p.ch, x, p.y);
       }
     },
@@ -1102,7 +1189,12 @@
     const dt = lastBgTick ? Math.min(100, now - lastBgTick) : 16;
     lastBgTick = now;
     if (!state.reducedMotion) particles.draw(now, dt);
-    if (state.ready) drawPortrait(now);
+    if (state.ready) {
+      const t0 = performance.now();
+      drawPortrait(now);
+      // Average drawing time per frame (ms), visible via asciiPortrait.state.frameMs
+      state.frameMs = state.frameMs ? state.frameMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
+    }
   }
 
   /* ==========================================================================
@@ -1303,7 +1395,7 @@
       </div>
       <pre id="cal-output">// Your settings will appear here.</pre>
       <p>Paste the result over the <strong>eyes: { … }</strong> block near the top of <strong>script.js</strong>, save, and reload the page.
-      The portrait crop is calculated automatically from the eyes. Zoom the browser in for more precision.</p>`;
+      Zoom the browser in for more precision.</p>`;
     document.body.appendChild(wrap);
 
     const canvas = $('#cal-canvas');
@@ -1321,7 +1413,7 @@
       canvas.height = Math.round(img.naturalHeight * scale);
       g.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-      // Preview of the eyes and the automatic crop.
+      // Preview of the eyes, plus (dashed) the part a phone held upright shows.
       let eyes = null;
       if (points.length === 2) {
         const [a, b] = points[0].x <= points[1].x ? points : [points[1], points[0]];
@@ -1331,7 +1423,13 @@
         eyes = computeEyes(img);
       }
       if (eyes) {
-        const crop = computeCrop(img, eyes);
+        const R = computeRegion(img);
+        const ph = R.h;
+        const pw = Math.min(R.w, ph * (390 / 844));
+        const crop = {
+          x: clamp(eyes.mid.x - pw / 2, R.x, R.x + R.w - pw),
+          y: R.y, w: pw, h: ph,
+        };
         g.save();
         g.setLineDash([6, 5]);
         g.lineWidth = 2;
@@ -1357,7 +1455,7 @@
         ? 'Click the <strong>centre of the eye on the LEFT side of the picture</strong>. (Dashed shapes show the current settings.)'
         : points.length === 1
           ? 'Now click the <strong>centre of the eye on the RIGHT side of the picture</strong>.'
-          : 'Done! Check that the green ellipses sit on the eyes and the yellow frame looks good, then copy the settings.';
+          : 'Done! Check that the green ellipses sit on the eyes (the yellow frame is what a phone shows), then copy the settings.';
     }
 
     function output() {
@@ -1497,9 +1595,9 @@
       state.advance = measureAdvance();
       state.ramp = buildRamp();
       state.eyes = computeEyes(img);
-      state.crop = computeCrop(img, state.eyes);
-      state.palette = extractPalette(img, state.crop);
-      particles.colors = state.palette.lights;
+      state.region = computeRegion(img);
+      state.palette = extractPalette(img, state.region);
+      particles.colors = state.palette.lights.concat([[255, 244, 220]]);
 
       rebuild();
       state.introStart = state.reducedMotion ? null : performance.now();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#081110">
+  <meta name="theme-color" content="#14211f">
   <meta name="description" content="An animated, colored ASCII-art portrait with background music.">
   <title>Animated ASCII Portrait</title>
 
@@ -21,8 +21,6 @@
     <div class="bg__blob bg__blob--1"></div>
     <div class="bg__blob bg__blob--2"></div>
     <div class="bg__blob bg__blob--3"></div>
-    <canvas class="bg__particles" id="bg-canvas"></canvas>
-    <div class="bg__vignette"></div>
   </div>
 
   <!-- ============ Portrait ============ -->
@@ -40,6 +38,9 @@
       <figcaption class="portrait__message" id="portrait-message" hidden></figcaption>
     </figure>
   </main>
+
+  <!-- Floating light specks above the portrait (they fade out over the face) -->
+  <canvas class="fx-particles" id="fx-particles" aria-hidden="true"></canvas>
 
   <!-- ============ Background music control ============ -->
   <div class="music" id="music" data-state="loading" role="group" aria-label="Background music">

@@ -6,18 +6,21 @@ A responsive website that turns a photograph into a **coloured, animated ASCII-a
 
 ## Main features
 
-- **Faithful portrait.** The photo is converted cell by cell. Each character is drawn in that spot's original colour, and the character is chosen by brightness. The face is never reshaped, stretched or retouched (see [How the face is protected](#how-the-face-is-protected)).
-- **Readable at any size.** Characters are picked by measuring how much ink each one actually has in the visitor's font. A faint wash of each cell's own colour sits under the characters, so the face stays recognisable on small phones.
+- **The whole photo, background included.** The entire photograph (stage, flowers, chairs, decoration) is converted to ASCII and fills the screen edge to edge. On each screen shape, only the edges of the photo are trimmed, and the face always stays in view. Nothing is ever stretched.
+- **Tiny characters, clear face.** Each character is only about 3 px wide (a little bigger than two dots), so there are tens of thousands of them on a computer screen. Each one is drawn in that spot's original colour and chosen by brightness, so the face is clearly recognisable on phones and large screens alike. It is never reshaped or retouched (see [How the face is protected](#how-the-face-is-protected)).
+- **Bright, true colours.** A wash of each cell's own colour sits under the characters, and the characters are slightly brightened (same hue), so the portrait looks bright and close to the photo rather than dark.
 - **Natural eye blinking.** Blinks happen at irregular intervals (about 2–7 seconds apart), sometimes as a double blink. Each blink lasts roughly 0.25 seconds. Only the cells over the eyes change: the upper lid comes down, the lower lid rises slightly, then both open again.
 - **Gentle animation.**
   - The characters "decode" outward from the face when the page opens.
-  - A soft band of light sweeps across now and then, and the colours slowly breathe.
-  - Occasional characters sparkle, but never on the face.
-  - The portrait has a very slight breathing scale, and the background has drifting colour glows and floating characters.
+  - A band of light sweeps across now and then, and the colours slowly breathe (these effects only brighten).
+  - Star-like twinkles appear on the bright parts of the background (lights and gold decoration), and occasional characters sparkle.
+  - Small light specks float upward across the picture.
+  - The portrait has a very slight breathing scale.
+  - None of these effects ever touch the face.
 - **Colours from the photo.** The background, glow and button colours are extracted from the photograph at runtime.
 - **Fully responsive.** The page works on desktop, laptop, tablet, Android and iPhone, in portrait and landscape. It never scrolls sideways, and the number of characters adapts to the screen.
 - **Background music.** `audio/anik.mp3` tries to play as soon as the page opens. It loops at 50% volume, and a small control lets visitors pause, resume and mute it. If the browser blocks autoplay, a polite hint appears and the first tap or click starts the music.
-- **Efficient.** The still portrait is drawn once and reused every frame. Animation is capped at 30 fps (24 fps on low-power devices), pauses automatically in background tabs, and respects "reduce motion" settings.
+- **Efficient.** The still portrait is drawn once and reused every frame. The number of characters and the canvas resolution are capped on very large screens, animation is limited to 30 fps (24 fps on low-power devices), it pauses automatically in background tabs, and it respects "reduce motion" settings.
 - **Graceful errors.** If the photo or the music file is missing, the page explains what to do and everything else keeps working.
 
 ## Technologies used
@@ -79,10 +82,9 @@ The blinking needs to know where the eyes are, so changing the photo takes three
 
 Then reload the page. Add `?debug` to the address to see outlines of the eye and face areas, and press **B** to trigger a blink.
 
-The crop is calculated from the eyes. To change the framing, edit `framing` in `CONFIG`:
-- `width`: crop width, in multiples of the distance between the eyes
-- `above`: space above the eyes
-- `height`: crop height
+How the photo fills the screen is set by `fit` in `CONFIG`:
+- `'cover'` (default): the photo fills the whole screen. Edges are trimmed to the screen's shape around the face. `focusY` sets where the eyes sit vertically (0 = top, 1 = bottom).
+- `'contain'`: the entire photo is always shown, centred, with a small margin.
 
 ## Replace the background music
 
@@ -95,19 +97,22 @@ The crop is calculated from the eyes. To change the framing, edit `framing` in `
 
 | Setting | What it does |
 |---|---|
-| `grid.targetCellPx`, `minCols`, `maxCols` | Size of the characters and how many columns are used |
-| `cellFill` | Strength of the colour wash under the characters (0 = characters only) |
+| `fit`, `focusY` | Fill the screen (`'cover'`) or show the whole photo (`'contain'`); eye height on screen |
+| `grid.targetCellPx` | Character size in CSS pixels (default `3.4`; try `4`–`6` for bigger, more visible characters) |
+| `grid.maxCells`, `maxCanvasPixels` | Speed limits for very large screens |
+| `cellFill` | Strength of the colour wash under the characters (0 = characters only; higher = brighter, more photo-like) |
+| `glyphBoost` | How much the characters are brightened (1 = original brightness) |
 | `gradientTint` | Strength of the artistic gradient outside the face (0 = off) |
 | `edgeChars`, `edgeThreshold` | Use `- / \| \` along strong edges for crisper detail |
 | `blink.minGap`, `maxGap`, `close`, `hold`, `open` | Blink timing in milliseconds |
-| `shimmer`, `sparkle` | Light sweep and character sparkle |
+| `shimmer`, `sparkle`, `glints`, `particles` | Light sweep, character sparkle, background twinkles, floating specks |
 | `fps`, `lowPowerFps` | Frame-rate caps |
 
 ## How the face is protected
 
-- The crop keeps the photo's exact aspect ratio, and the character grid covers it exactly, so nothing is stretched or squashed on any screen.
+- The photo is only ever *trimmed* to fit the screen's shape, never stretched. The character grid covers the trimmed area exactly, so proportions stay identical on every screen.
 - Characters are sampled directly from the photo's pixels. No features are redrawn, smoothed or "beautified".
-- A face mask, worked out from the eye positions, keeps the shimmer, colour wash, gradient tint and character sparkles off the face.
+- A face mask, worked out from the eye positions, keeps the shimmer, colour wash, gradient tint, sparkles, twinkles and floating specks off the face.
 - Blinking changes only the cells over the measured eye openings, using eyelid colours taken from the skin just above and below each eye. Eye position, spacing and every other feature stay exactly as they are.
 
 ## Deploy to GitHub Pages (summary)
@@ -134,7 +139,7 @@ Browsers protect visitors from unexpected sound, so **music cannot be guaranteed
 
 **Desktop**
 1. Open the site in Chrome, Edge, Firefox and (on a Mac) Safari.
-2. Resize the window from very wide to very narrow. The portrait should stay centred, keep its proportions, and never cause sideways scrolling.
+2. Resize the window from very wide to very narrow. The picture should always fill the window, keep the face in view, keep its proportions, and never cause sideways scrolling.
 3. Watch for about 20 seconds. You should see irregular blinks; press **B** to blink on demand.
 4. Check the music control: play/pause, mute and the volume slider. For a first-visit test, open a private window, where autoplay is usually blocked. You should see the hint, and a click anywhere starts the music.
 
@@ -148,7 +153,7 @@ Browsers protect visitors from unexpected sound, so **music cannot be guaranteed
 4. To test before publishing, run the local server on your computer and open `http://YOUR-COMPUTER-IP:8000` on a phone connected to the same Wi-Fi. If the phone cannot reach it, allow Python through your computer's firewall.
 
 **Checklist**
-- [ ] The face looks like the photo, with no distortion.
+- [ ] The face looks like the photo, with no distortion, and the photo's background fills the screen.
 - [ ] The colours match the photo.
 - [ ] Blinks look natural and irregular.
 - [ ] There is no horizontal scrolling.
@@ -168,3 +173,14 @@ Everything in a **public** GitHub repository, including `portrait.jpg`, `portrai
 | The music control is greyed out | `audio/anik.mp3` is missing or misnamed. |
 | Music does not start | This is normal autoplay protection. Tap or click anywhere once. |
 | The blink appears beside the eyes | Run `?calibrate` again and paste the new `eyes` settings. |
+
+## Changelog
+
+**Version 2**
+- The whole photo, including its background, now fills the screen.
+- Characters are much smaller (about 3 px), so the face is far more recognisable.
+- The look is brighter: stronger colours, light effects that only brighten, and the dark vignette removed.
+- Added twinkles on bright background areas and floating light specks.
+
+To update an existing GitHub repository, replace these four files: `index.html`, `style.css`, `script.js` and `README.md`. The `images` and `audio` folders do not change.
+
