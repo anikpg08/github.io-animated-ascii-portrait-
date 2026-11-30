@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Make portrait-embedded.js</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b1413; color: #ece8df;
+           font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 620px; padding: 28px 20px; }
+    h1 { font-size: 1.35rem; margin: 0 0 10px; }
+    p { color: rgba(236, 232, 223, 0.75); }
+    code { color: #8fd3c8; }
+    input { margin: 14px 0; }
+    a.btn { display: inline-block; margin-top: 8px; padding: 10px 18px; border-radius: 999px; background: #2b6b64; color: #fff; text-decoration: none; }
+    #status { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Make <code>portrait-embedded.js</code></h1>
+  <p>Only needed if you open <code>index.html</code> by double-clicking it (file://) <em>and</em> you replaced the photo.
+     GitHub Pages and local servers do not need this file.</p>
+  <p>1. Choose your new <code>portrait.jpg</code>. 2. Download the generated file. 3. Put it in the <code>images</code> folder, replacing the old one.</p>
+  <input type="file" id="file" accept="image/*">
+  <p id="status"></p>
+  <a class="btn" id="download" hidden download="portrait-embedded.js">Download portrait-embedded.js</a>
+</main>
+<script>
+  // Reads the chosen image, converts it to base64 and offers a .js file
+  // that defines window.PORTRAIT_EMBEDDED (used by script.js as a fallback).
+  const fileInput = document.getElementById('file');
+  const status = document.getElementById('status');
+  const link = document.getElementById('download');
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      const img = new Image();
+      img.onload = () => {
+        const js = '/* Base64 copy of images/portrait.jpg for file:// viewing. */\n' +
+          'window.PORTRAIT_EMBEDDED = { width: ' + img.naturalWidth + ', height: ' + img.naturalHeight +
+          ", dataUrl: '" + dataUrl + "' };\n";
+        const blob = new Blob([js], { type: 'text/javascript' });
+        link.href = URL.createObjectURL(blob);
+        link.hidden = false;
+        status.textContent = 'Ready: ' + img.naturalWidth + ' × ' + img.naturalHeight + ' px.';
+      };
+      img.onerror = () => { status.textContent = 'That file could not be read as an image.'; };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+</script>
+</body>
+</html>

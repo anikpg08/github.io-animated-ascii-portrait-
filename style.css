@@ -1,0 +1,492 @@
+/* ==========================================================================
+   Animated ASCII Portrait — styles
+   Plain CSS3: custom properties, Grid, Flexbox and media queries.
+   The colour variables below are defaults; script.js replaces them with
+   colours extracted from the photograph so the page always matches it.
+   ========================================================================== */
+
+:root {
+  /* Background palette (overwritten at runtime from the photo) */
+  --bg-0: #070e0d;                 /* page base, near black with a teal cast */
+  --tint-1: hsl(174 34% 24%);      /* teal (from the hijab)               */
+  --tint-2: hsl(40 48% 24%);       /* warm gold (from the stage curtain)  */
+  --tint-3: hsl(352 40% 22%);      /* rose (from the flowers and dress)   */
+  --accent: hsl(174 36% 62%);      /* UI accent                           */
+  --glow: hsl(174 40% 40%);        /* soft light behind the portrait      */
+
+  --text: rgba(238, 234, 224, 0.92);
+  --text-dim: rgba(238, 234, 224, 0.62);
+  --glass: rgba(8, 16, 15, 0.52);
+  --glass-border: rgba(255, 255, 255, 0.10);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  --ui-gap: clamp(12px, 2.4vw, 22px);
+  --btn: 44px;                     /* minimum comfortable touch target */
+}
+
+/* ---------- Base / reset ---------- */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-0);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  overflow: hidden;               /* the page is one screen: no scrolling, no horizontal overflow */
+  overscroll-behavior: none;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+body.is-ready { opacity: 1; }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Animated background
+   Soft radial "blobs" drift slowly (transform only = GPU friendly),
+   with a light particle canvas on top.
+   ========================================================================== */
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--tint-1) 55%, transparent), transparent 70%),
+    radial-gradient(110% 80% at 50% 110%, color-mix(in srgb, var(--tint-2) 45%, transparent), transparent 70%),
+    var(--bg-0);
+}
+
+/* Fallback for browsers without color-mix() */
+@supports not (background: color-mix(in srgb, red 50%, transparent)) {
+  .bg {
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(30, 70, 66, 0.55), transparent 70%),
+      radial-gradient(110% 80% at 50% 110%, rgba(80, 60, 25, 0.45), transparent 70%),
+      var(--bg-0);
+  }
+}
+
+.bg__blob {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.bg__blob--1 {
+  top: -30vmax; left: -22vmax;
+  background: radial-gradient(circle at center, var(--tint-1) 0%, transparent 62%);
+  animation: drift-1 34s ease-in-out infinite alternate;
+}
+
+.bg__blob--2 {
+  bottom: -34vmax; right: -24vmax;
+  background: radial-gradient(circle at center, var(--tint-2) 0%, transparent 62%);
+  animation: drift-2 41s ease-in-out infinite alternate;
+}
+
+.bg__blob--3 {
+  top: 30%; left: 55%;
+  width: 55vmax; height: 55vmax;
+  background: radial-gradient(circle at center, var(--tint-3) 0%, transparent 60%);
+  opacity: 0.4;
+  animation: drift-3 47s ease-in-out infinite alternate;
+}
+
+@keyframes drift-1 {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(14vmax, 10vmax, 0) scale(1.15); }
+}
+@keyframes drift-2 {
+  from { transform: translate3d(0, 0, 0) scale(1.1); }
+  to   { transform: translate3d(-12vmax, -9vmax, 0) scale(0.95); }
+}
+@keyframes drift-3 {
+  from { transform: translate3d(-50%, -50%, 0) scale(0.9); }
+  to   { transform: translate3d(-70%, -35%, 0) scale(1.1); }
+}
+
+.bg__particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bg__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+/* ==========================================================================
+   Stage + portrait
+   ========================================================================== */
+.stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  overflow: hidden;                  /* the glow must never widen the page */
+  height: 100vh;                     /* fallback */
+  height: 100dvh;                    /* mobile browsers with moving toolbars */
+  padding:
+    calc(var(--safe-top) + 12px)
+    calc(var(--safe-right) + 12px)
+    calc(var(--safe-bottom) + 12px)
+    calc(var(--safe-left) + 12px);
+}
+
+.portrait {
+  position: relative;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Soft coloured glow behind the portrait */
+.portrait::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 42%, var(--glow) 0%, transparent 62%);
+  opacity: 0.16;
+  animation: glow-pulse 9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.12; }
+  50%      { opacity: 0.2; }
+}
+
+/* The canvas size is set by script.js so the photo's proportions are kept exactly. */
+.portrait__canvas {
+  display: block;
+  max-width: 100%;
+  opacity: 0;
+  transform-origin: 50% 40%;
+  transition: opacity 0.6s ease;
+}
+
+.portrait__canvas.is-visible {
+  opacity: 1;
+  /* Gentle "breathing": a uniform scale only — it never changes facial proportions */
+  animation: breathe 8s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.007); }
+}
+
+.portrait__message {
+  max-width: 34rem;
+  margin: 0;
+  padding: 1.1rem 1.3rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass);
+  color: var(--text);
+  font: 500 0.95rem/1.55 ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  text-align: center;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.portrait__message code {
+  color: var(--accent);
+  word-break: break-all;
+}
+
+/* ==========================================================================
+   Music control (small "glass" pill, bottom-right)
+   ========================================================================== */
+.music {
+  position: fixed;
+  z-index: 10;
+  right: calc(var(--safe-right) + var(--ui-gap));
+  bottom: calc(var(--safe-bottom) + var(--ui-gap));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--text);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  opacity: 0.78;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.music:hover,
+.music:focus-within { opacity: 1; }
+
+/* Tiny equaliser: animates only while music is playing */
+.music__eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 16px;
+  height: 14px;
+  margin-right: 4px;
+}
+
+.music__eq i {
+  display: block;
+  flex: 1;
+  height: 25%;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.85;
+  transform-origin: bottom;
+}
+
+.music[data-state="playing"] .music__eq i { animation: eq 1.1s ease-in-out infinite; }
+.music[data-state="playing"] .music__eq i:nth-child(2) { animation-duration: 0.9s; animation-delay: -0.3s; }
+.music[data-state="playing"] .music__eq i:nth-child(3) { animation-duration: 1.3s; animation-delay: -0.6s; }
+.music[data-state="playing"] .music__eq i:nth-child(4) { animation-duration: 1s;   animation-delay: -0.15s; }
+.music[data-muted="true"] .music__eq i { animation-play-state: paused; opacity: 0.4; }
+
+@keyframes eq {
+  0%, 100% { height: 25%; }
+  50%      { height: 100%; }
+}
+
+.music__btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--btn);
+  height: var(--btn);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.music__btn:hover { background: rgba(255, 255, 255, 0.08); }
+.music__btn:active { transform: scale(0.92); }
+.music__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.music__btn:disabled { cursor: not-allowed; opacity: 0.4; }
+
+.icon { width: 20px; height: 20px; fill: currentColor; }
+
+/* Which icon is visible depends on the state set by script.js */
+.icon--pause,
+.icon--muted { display: none; }
+.music[data-state="playing"] .icon--play { display: none; }
+.music[data-state="playing"] .icon--pause { display: block; }
+.music[data-muted="true"] .icon--sound { display: none; }
+.music[data-muted="true"] .icon--muted { display: block; }
+
+/* Gentle pulse invites a tap when the browser blocked autoplay */
+.music[data-state="blocked"] #music-toggle { animation: invite 1.8s ease-in-out infinite; }
+
+@keyframes invite {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  50%      { box-shadow: 0 0 0 8px transparent; }
+}
+
+.music[data-state="error"] { opacity: 0.45; }
+.music[data-state="error"] .music__eq { display: none; }
+
+/* Volume slider: only on devices with a precise pointer (mouse/trackpad).
+   Phones use hardware volume buttons; iOS ignores page volume anyway. */
+.music__volume {
+  display: none;
+  align-items: center;
+  padding: 0 8px 0 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .music__volume { display: flex; }
+}
+
+.music__volume input {
+  width: 84px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.music[data-state="error"] .music__volume { display: none; }
+
+/* Autoplay hint bubble */
+.music-hint {
+  position: fixed;
+  z-index: 10;
+  right: calc(var(--safe-right) + var(--ui-gap));
+  bottom: calc(var(--safe-bottom) + var(--ui-gap) + var(--btn) + 18px);
+  max-width: min(78vw, 300px);
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass);
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  pointer-events: none;
+}
+
+.music-hint.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.noscript {
+  position: fixed;
+  inset: auto 0 40% 0;
+  z-index: 20;
+  text-align: center;
+  color: var(--text);
+}
+
+/* ==========================================================================
+   Responsive adjustments
+   ========================================================================== */
+
+/* Phones (portrait) */
+@media (max-width: 600px) {
+  :root { --ui-gap: 12px; }
+  .music { padding: 3px 4px 3px 10px; }
+  .music__eq { width: 14px; }
+  .portrait__message { font-size: 0.85rem; }
+}
+
+/* Phones held sideways: very little height, so keep the control compact */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --btn: 40px; --ui-gap: 10px; }
+  .stage {
+    padding-top: calc(var(--safe-top) + 6px);
+    padding-bottom: calc(var(--safe-bottom) + 6px);
+  }
+  .music__eq { display: none; }
+  .music { padding: 2px 4px; }
+}
+
+/* Large screens */
+@media (min-width: 1600px) {
+  :root { --btn: 48px; }
+  .icon { width: 22px; height: 22px; }
+}
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+  .bg__blob,
+  .portrait::before,
+  .portrait__canvas.is-visible,
+  .music[data-state="playing"] .music__eq i,
+  .music[data-state="blocked"] #music-toggle { animation: none !important; }
+}
+
+/* ==========================================================================
+   Calibration helper (index.html?calibrate) — used only when replacing the photo
+   ========================================================================== */
+body.is-calibrating { overflow: auto; }
+body.is-calibrating .stage,
+body.is-calibrating .bg__particles { display: none; }
+
+.calibrator {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: calc(var(--safe-top) + 20px) 16px calc(var(--safe-bottom) + 110px);
+  text-align: center;
+}
+
+.calibrator h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.6rem); font-weight: 600; }
+.calibrator p { margin: 0; color: var(--text-dim); max-width: 46rem; line-height: 1.5; }
+#cal-step { min-height: 3em; }   /* avoids the photo jumping between clicks */
+.calibrator p strong { color: var(--text); }
+
+.calibrator canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: 10px;
+  cursor: crosshair;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  touch-action: manipulation;
+}
+
+.calibrator__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.calibrator__actions button,
+.calibrator__actions a {
+  min-height: var(--btn);
+  padding: 0 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--text);
+  font: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.calibrator__actions button:disabled { opacity: 0.45; cursor: default; }
+
+.calibrator pre {
+  width: 100%;
+  max-width: 640px;
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--accent);
+  font: 0.9rem/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  text-align: left;
+}

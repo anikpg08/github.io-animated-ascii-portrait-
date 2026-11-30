@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#081110">
+  <meta name="description" content="An animated, colored ASCII-art portrait with background music.">
+  <title>Animated ASCII Portrait</title>
+
+  <!-- Inline SVG favicon, so the site never requests a missing favicon.ico -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23081110'/%3E%3Ctext x='32' y='44' font-family='monospace' font-size='34' font-weight='700' text-anchor='middle' fill='%2376c2b8'%3E@%3C/text%3E%3C/svg%3E">
+
+  <link rel="stylesheet" href="./style.css">
+  <!-- "defer" runs the script after the page structure has been parsed -->
+  <script src="./script.js" defer></script>
+</head>
+<body>
+
+  <!-- ============ Animated background (purely decorative) ============ -->
+  <div class="bg" aria-hidden="true">
+    <div class="bg__blob bg__blob--1"></div>
+    <div class="bg__blob bg__blob--2"></div>
+    <div class="bg__blob bg__blob--3"></div>
+    <canvas class="bg__particles" id="bg-canvas"></canvas>
+    <div class="bg__vignette"></div>
+  </div>
+
+  <!-- ============ Portrait ============ -->
+  <main class="stage" id="stage">
+    <h1 class="visually-hidden">Animated ASCII Portrait</h1>
+
+    <figure class="portrait" id="portrait">
+      <canvas
+        class="portrait__canvas"
+        id="ascii-canvas"
+        role="img"
+        aria-label="Animated, colored ASCII-art portrait created from a photograph"></canvas>
+
+      <!-- Shown only if the photograph cannot be loaded -->
+      <figcaption class="portrait__message" id="portrait-message" hidden></figcaption>
+    </figure>
+  </main>
+
+  <!-- ============ Background music control ============ -->
+  <div class="music" id="music" data-state="loading" role="group" aria-label="Background music">
+    <span class="music__eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+
+    <button class="music__btn" id="music-toggle" type="button" aria-label="Play music" title="Play / pause music">
+      <svg class="icon icon--play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+      <svg class="icon icon--pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+    </button>
+
+    <button class="music__btn" id="music-mute" type="button" aria-label="Mute music" aria-pressed="false" title="Mute / unmute">
+      <svg class="icon icon--sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a1 1 0 0 0 1.6-.8V5.7a1 1 0 0 0-1.6-.8L8 8.5H5a1 1 0 0 0-1 1z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <svg class="icon icon--muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a1 1 0 0 0 1.6-.8V5.7a1 1 0 0 0-1.6-.8L8 8.5H5a1 1 0 0 0-1 1z"/><path d="M17 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+
+    <label class="music__volume">
+      <span class="visually-hidden">Volume</span>
+      <input type="range" id="music-volume" min="0" max="100" step="1" value="50">
+    </label>
+  </div>
+
+  <!-- Friendly hint, shown only when the browser blocks autoplay -->
+  <p class="music-hint" id="music-hint" role="status" aria-live="polite" hidden></p>
+
+  <!-- The music file. Relative path so it works locally and on GitHub Pages. -->
+  <audio id="bgm" src="./audio/anik.mp3" preload="auto" loop></audio>
+
+  <noscript>
+    <p class="noscript">Please enable JavaScript to see the animated ASCII portrait.</p>
+  </noscript>
+</body>
+</html>
