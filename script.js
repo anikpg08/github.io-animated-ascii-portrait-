@@ -96,14 +96,14 @@
     // the picture (outer areas first, the face last), while the "camera"
     // slowly pulls back. Times are in seconds except duration (ms).
     intro: {
-      speed: 1,            // overall speed: 1 = normal (~1.3 s), 1.5 = faster, 0.7 = slower
-      duration: 1300,      // total length of the opening (ms)
-      firstArrival: 0.15,  // when the first characters land
-      assemble: 0.85,      // how long the picture takes to build up
-      travel: [0.22, 0.5], // flight time of each character (min, max)
-      fade: 0.12,          // how quickly each landed cell appears
+      speed: 1,            // overall speed: 1 = normal (~1 s), 1.5 = faster, 0.7 = slower
+      duration: 1000,      // total length of the opening (ms)
+      firstArrival: 0.08,  // when the first characters land
+      assemble: 0.66,      // how long the picture takes to build up
+      travel: [0.15, 0.4], // flight time of each character (min, max)
+      fade: 0.1,           // how quickly each landed cell appears
       zoom: 0.12,          // camera pull-back amount (0 = none)
-      flyers: 3400,        // max flying characters (fewer on small/low-power screens)
+      flyers: 2400,        // max flying characters (fewer on small/low-power screens)
     },
     sparkle: { perSecondPer1000Cells: 2.2, life: 1300, max: 260 }, // soft character changes outside the face
     glints: { perMegapixel: 14, base: 2, max: 40 },                // star-like twinkles on bright background areas
@@ -630,7 +630,8 @@
         ry: faceR.y / crop.h * L.h,
       },
       cwImg, chImg,
-      font: `${CONFIG.fontWeight} ${Math.min(cellW / state.advance, cellH * 0.98).toFixed(2)}px ${CONFIG.fontFamily}`,
+      // Exact size (not rounded) so a row of characters spans exactly one row of cells.
+      font: `${CONFIG.fontWeight} ${Math.min(cellW / state.advance, cellH * 0.98)}px ${CONFIG.fontFamily}`,
     };
   }
 
@@ -715,21 +716,56 @@
     u.imageSmoothingQuality = 'high';
     u.drawImage(tiny, 0, 0, state.under.width, state.under.height);
 
-    const ctx = state.baseCtx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, state.base.width, state.base.height);
-    ctx.drawImage(state.under, 0, 0);
-    prepText(ctx, G);
+    // Characters, drawn FAST. All characters in a monospace font have the
+    // same width, and the font size is chosen so that width equals one cell.
+    // So a whole row of the picture is drawn with ONE text call (about 150
+    // calls instead of tens of thousands), in white; then every character is
+    // coloured in one step with its own cell's colour.
+    const d = G.dpr;
+    const bw = state.base.width;
+    const bh = state.base.height;
+    const glyphs = makeCanvas(bw, bh);
+    const gctx = glyphs.getContext('2d');
+    prepText(gctx, G);
+    gctx.fillStyle = '#fff';
+    gctx.textAlign = 'left';
+    // Browsers round character widths slightly at tiny sizes, so a long row
+    // can drift. Measure the drift and draw each row in segments short enough
+    // that every character stays within its cell (usually ~70 characters).
+    const measured = gctx.measureText('M'.repeat(G.cols)).width / G.cols;
+    const drift = Math.abs(measured - G.cellW);
+    const seg = drift < 1e-6 ? G.cols : clamp(Math.floor((0.2 * G.cellW) / drift), 1, G.cols);
     for (let row = 0; row < G.rows; row++) {
       const y = (row + 0.5) * G.cellH;
-      for (let col = 0; col < G.cols; col++) {
-        const i = row * G.cols + col;
-        const ch = G.chars[i];
-        if (ch === ' ' || G.alpha[i] < 0.01) continue;
-        ctx.fillStyle = G.colorStr[i];
-        ctx.fillText(ch, (col + 0.5) * G.cellW, y);
+      const base = row * G.cols;
+      for (let c0 = 0; c0 < G.cols; c0 += seg) {
+        const text = G.chars.slice(base + c0, base + Math.min(G.cols, c0 + seg)).join('');
+        if (text.trim()) gctx.fillText(text, c0 * G.cellW + (G.cellW - measured) / 2, y);
       }
     }
+    gctx.setTransform(1, 0, 0, 1, 0, 0);
+    G.textCalls = G.rows * Math.ceil(G.cols / seg);
+    // Colour all glyphs at once: one pixel per cell, enlarged without smoothing.
+    const colors = makeCanvas(G.cols, G.rows);
+    const cctx = colors.getContext('2d');
+    const cimg = cctx.createImageData(G.cols, G.rows);
+    const boost = CONFIG.glyphBoost;
+    for (let i = 0; i < G.n; i++) {
+      cimg.data[i * 4] = G.rgb[i * 3] * boost;
+      cimg.data[i * 4 + 1] = G.rgb[i * 3 + 1] * boost;
+      cimg.data[i * 4 + 2] = G.rgb[i * 3 + 2] * boost;
+      cimg.data[i * 4 + 3] = 255 * G.alpha[i];
+    }
+    cctx.putImageData(cimg, 0, 0);
+    gctx.globalCompositeOperation = 'source-in';
+    gctx.imageSmoothingEnabled = false;
+    gctx.drawImage(colors, 0, 0, bw, bh);
+
+    const ctx = state.baseCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, bw, bh);
+    ctx.drawImage(state.under, 0, 0);
+    ctx.drawImage(glyphs, 0, 0);
 
     renderClosedEyes(G, img, tctx, tiny);
   }
@@ -803,6 +839,7 @@
   /** (Re)builds everything for the current screen size. */
   function rebuild() {
     if (!state.source) return;
+    const t0 = performance.now();
     const L = computeLayout();
     const G = buildGrid(L);
     state.grid = G;
@@ -814,6 +851,7 @@
       particles.face = { x: r.left + fe.x, y: r.top + fe.y, rx: fe.rx * 1.05, ry: fe.ry * 1.05 };
     });
     renderBase(G);
+    state.buildMs = Math.round(performance.now() - t0); // time to generate the picture
     sparkles.length = 0;
     if (state.intro) {
       // Screen changed mid-opening (rotation, toolbar): continue from the same moment.
@@ -1026,7 +1064,7 @@
 
     // Soft bloom of light when the opening shot completes.
     if (state.bloomStart) {
-      const bp = (now - state.bloomStart) / 500;
+      const bp = (now - state.bloomStart) / 450;
       if (bp >= 1) {
         state.bloomStart = 0;
       } else {
@@ -1079,7 +1117,7 @@
     }
 
     // Flying characters, each aimed at one cell.
-    const count = clamp(Math.round((G.w * G.h) / 330), 400, LOW_POWER ? Math.round(cfg.flyers * 0.45) : cfg.flyers);
+    const count = clamp(Math.round((G.w * G.h) / 450), 300, LOW_POWER ? Math.round(cfg.flyers * 0.45) : cfg.flyers);
     const half = Math.max(1, (state.ramp.length / 2) | 0);
     const cx0 = G.w / 2;
     const cy0 = G.h / 2;
@@ -1123,8 +1161,19 @@
     for (let k = 0; k < I.maskData.data.length; k += 4) {
       I.maskData.data[k] = 255; I.maskData.data[k + 1] = 255; I.maskData.data[k + 2] = 255;
     }
-    I.trail = makeCanvas(Math.max(1, els.canvas.width >> 1), Math.max(1, els.canvas.height >> 1));
+    // The opening lasts only a second and is all motion, so it is composed at
+    // half resolution (about 4× less work per frame); the sharp picture takes
+    // over the moment it ends.
+    const hw = Math.max(1, els.canvas.width >> 1);
+    const hh = Math.max(1, els.canvas.height >> 1);
+    I.trail = makeCanvas(hw, hh);
     I.trailCtx = I.trail.getContext('2d');
+    I.view = makeCanvas(hw, hh);
+    I.viewCtx = I.view.getContext('2d');
+    I.baseHalf = makeCanvas(hw, hh);
+    const bh2 = I.baseHalf.getContext('2d');
+    bh2.imageSmoothingQuality = 'high';
+    bh2.drawImage(state.base, 0, 0, hw, hh);
 
     state.intro = I;
     document.body.classList.remove('intro-done');
@@ -1143,10 +1192,10 @@
 
   function drawIntro(ctx, G, now) {
     const I = state.intro;
-    // The clock starts on the first drawn frame, and pauses over long hiccups
-    // (slow first paint, tab switch), so the opening is never skipped.
+    // The clock starts on the first drawn frame and runs in real time, so a
+    // slow device never stretches the opening (it only pauses if the tab was hidden).
     if (!I.started) { I.started = true; I.start = now; I.setupLag = now - I.setupAt; }
-    if (I.last && now - I.last > 200) I.start += now - I.last - 33;
+    if (I.last && now - I.last > 1000) I.start += now - I.last - 33; // tab was hidden
     I.last = now;
     I.frames = (I.frames || 0) + 1;
     const t = (now - I.start) / 1000;
@@ -1190,18 +1239,25 @@
     }
 
     // 3. Compose with a slow camera pull-back centred on the face.
+    const V = I.viewCtx;
+    const vw = I.view.width;
+    const vh = I.view.height;
+    V.globalCompositeOperation = 'source-over';
+    V.clearRect(0, 0, vw, vh);
+    V.drawImage(I.baseHalf, 0, 0);
+    V.globalCompositeOperation = 'destination-in';  // keep only the cells that have arrived
+    V.imageSmoothingEnabled = false;                 // crisp, cell by cell
+    V.drawImage(I.mask, 0, 0, vw, vh);
+    V.imageSmoothingEnabled = true;
+    V.globalCompositeOperation = 'lighter';
+    V.drawImage(I.trail, 0, 0);
+    V.globalCompositeOperation = 'source-over';
+
     const zoom = 1 + CONFIG.intro.zoom * (1 - easeInOutCubic(clamp(t / I.dur, 0, 1)));
     const fx = G.faceCss.x * G.dpr;
     const fy = G.faceCss.y * G.dpr;
     ctx.setTransform(zoom, 0, 0, zoom, fx * (1 - zoom), fy * (1 - zoom));
-    ctx.drawImage(state.base, 0, 0);
-    ctx.globalCompositeOperation = 'destination-in';  // keep only the cells that have arrived
-    ctx.imageSmoothingEnabled = false;                 // crisp, cell by cell
-    ctx.drawImage(I.mask, 0, 0, bw, bh);
-    ctx.imageSmoothingEnabled = true;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(I.trail, 0, 0, bw, bh);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(I.view, 0, 0, bw, bh);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     if (t >= I.dur) finishIntro(now);
@@ -1720,7 +1776,7 @@
   function measureAdvance() {
     const c = document.createElement('canvas').getContext('2d');
     c.font = `${CONFIG.fontWeight} 100px ${CONFIG.fontFamily}`;
-    const w = c.measureText('M').width / 100;
+    const w = c.measureText('M'.repeat(100)).width / 10000; // average advance, very precise
     return w > 0.3 && w < 1 ? w : 0.6;
   }
 
