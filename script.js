@@ -96,9 +96,12 @@
     // the picture (outer areas first, the face last), while the "camera"
     // slowly pulls back. Times are in seconds except duration (ms).
     intro: {
-      duration: 4300,      // total length of the opening (ms)
-      firstArrival: 0.9,   // when the first characters land
-      assemble: 2.6,       // how long the picture takes to build up
+      speed: 1,            // overall speed: 1 = normal (~1.3 s), 1.5 = faster, 0.7 = slower
+      duration: 1300,      // total length of the opening (ms)
+      firstArrival: 0.15,  // when the first characters land
+      assemble: 0.85,      // how long the picture takes to build up
+      travel: [0.22, 0.5], // flight time of each character (min, max)
+      fade: 0.12,          // how quickly each landed cell appears
       zoom: 0.12,          // camera pull-back amount (0 = none)
       flyers: 3400,        // max flying characters (fewer on small/low-power screens)
     },
@@ -515,7 +518,9 @@
       for (let row = 1; row < rows - 1; row++) {
         for (let col = 1; col < cols - 1; col++) {
           const i = row * cols + col;
-          if (ln[i] < 0.14) continue;
+          // Never on the face: edge strokes would outline the nose and
+          // features like a drawing. The face uses pure brightness shading.
+          if (ln[i] < 0.14 || face[i] > 0.02) continue;
           const tl = ln[i - cols - 1], tc = ln[i - cols], tr = ln[i - cols + 1];
           const ml = ln[i - 1], mr = ln[i + 1];
           const bl = ln[i + cols - 1], bc = ln[i + cols], br = ln[i + cols + 1];
@@ -1021,7 +1026,7 @@
 
     // Soft bloom of light when the opening shot completes.
     if (state.bloomStart) {
-      const bp = (now - state.bloomStart) / 1100;
+      const bp = (now - state.bloomStart) / 500;
       if (bp >= 1) {
         state.bloomStart = 0;
       } else {
@@ -1063,13 +1068,14 @@
   function setupIntro(G, now) {
     const cfg = CONFIG.intro;
     const n = G.n;
-    const I = { start: now, setupAt: now, dur: cfg.duration / 1000 };
+    const sp = Math.max(0.1, cfg.speed || 1);
+    const I = { start: now, setupAt: now, dur: cfg.duration / 1000 / sp, fade: cfg.fade / sp };
 
     // When each cell appears (seconds): far from the face early, face last.
     I.delay = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const f = G.dist[i] / G.maxDist;
-      I.delay[i] = cfg.firstArrival + (1 - f) * cfg.assemble * 0.6 + Math.random() * cfg.assemble * 0.4;
+      I.delay[i] = (cfg.firstArrival + (1 - f) * cfg.assemble * 0.6 + Math.random() * cfg.assemble * 0.4) / sp;
     }
 
     // Flying characters, each aimed at one cell.
@@ -1087,7 +1093,7 @@
       const tx = (col + 0.5) * G.cellW;
       const ty = (row + 0.5) * G.cellH;
       const arrive = I.delay[i];
-      const t0 = Math.max(0.05, arrive - rand(0.9, 1.7));
+      const t0 = Math.max(0.02, arrive - rand(cfg.travel[0], cfg.travel[1]) / sp);
       const f = { i, tx, ty, t0, d: arrive - t0, ch: state.ramp[half + ((Math.random() * half) | 0)] };
       if (Math.random() < 0.18) {
         // Drops in from the camera: starts large near its spot and shrinks into place.
@@ -1147,10 +1153,10 @@
     const bw = els.canvas.width;
     const bh = els.canvas.height;
 
-    // 1. Which cells have appeared so far (each fades in over 0.35 s).
+    // 1. Which cells have appeared so far (each fades in quickly).
     const data = I.maskData.data;
     for (let i = 0; i < G.n; i++) {
-      const a = (t - I.delay[i]) / 0.35;
+      const a = (t - I.delay[i]) / I.fade;
       data[i * 4 + 3] = a <= 0 ? 0 : a >= 1 ? 255 : a * 255;
     }
     I.maskCtx.putImageData(I.maskData, 0, 0);

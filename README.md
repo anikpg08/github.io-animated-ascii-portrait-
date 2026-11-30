@@ -10,7 +10,7 @@ A responsive website that turns a photograph into a **coloured, animated ASCII-a
 - **Tiny characters, clear face.** Each character is only about 3 px wide (a little bigger than two dots), so there are tens of thousands of them on a computer screen. Each one is drawn in that spot's original colour and chosen by brightness, so the face is clearly recognisable on phones and large screens alike. It is never reshaped or retouched (see [How the face is protected](#how-the-face-is-protected)).
 - **Bright, true colours.** A wash of each cell's own colour sits under the characters, and the characters are slightly brightened (same hue), so the portrait looks bright and close to the photo rather than dark.
 - **Natural eye blinking.** Blinks happen at irregular intervals (about 2–7 seconds apart), sometimes as a double blink. Each blink lasts roughly 0.25 seconds. Only the cells over the eyes change: the upper lid comes down, the lower lid rises slightly, then both open again.
-- **Cinematic opening (about 4 seconds).**
+- **Cinematic opening (about 1.3 seconds, fast-forward style).**
   - Black letterbox bars frame the screen.
   - Thousands of characters stream in from every direction, leaving light trails, and a few drop in from the "camera". Each one lands on its own spot.
   - The picture assembles cell by cell, the background first and the face last, while the view slowly pulls back.
@@ -114,7 +114,8 @@ How the photo fills the screen is set by `fit` in `CONFIG`:
 | `gradientTint` | Strength of the artistic gradient outside the face (0 = off) |
 | `edgeChars`, `edgeThreshold` | Use `- / \| \` along strong edges for crisper detail |
 | `blink.minGap`, `maxGap`, `close`, `hold`, `open` | Blink timing in milliseconds |
-| `intro.duration`, `firstArrival`, `assemble`, `zoom`, `flyers` | Length and style of the cinematic opening |
+| `intro.speed` | Speed of the cinematic opening: `1` ≈ 1.3 seconds, `1.3` ≈ 1 second, `0.7` slower |
+| `intro.duration`, `firstArrival`, `assemble`, `travel`, `zoom`, `flyers` | Fine-tuning of the opening |
 | `shimmer`, `sparkle`, `glints`, `particles` | Light sweep, character sparkle, background twinkles, floating specks |
 | `fps`, `lowPowerFps` | Frame-rate caps |
 
@@ -198,6 +199,11 @@ Everything in a **public** GitHub repository, including `portrait.jpg`, `portrai
 | The blink appears beside the eyes | Run `?calibrate` again and paste the new `eyes` settings. |
 
 ## Changelog
+
+**Version 3.1**
+- The cinematic opening now runs fast-forward style, in about 1.3 seconds. Set `intro.speed` in `script.js` to `1.3` for about 1 second.
+- Edge strokes (`/ \ |`) are no longer used on the face, so the nose and features are shaded naturally from the photo.
+- Files to replace: `script.js`, `style.css`, `README.md`.
 
 **Version 3**
 - Cinematic opening: characters fly in from all directions and assemble the picture, with light trails, a camera pull-back, letterbox bars and a final bloom.
