@@ -1,0 +1,16 @@
+{
+  "name": "Animated ASCII Portrait",
+  "short_name": "Portrait",
+  "description": "An animated, coloured ASCII-art portrait with background music.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#14211f",
+  "theme_color": "#14211f",
+  "icons": [
+    { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

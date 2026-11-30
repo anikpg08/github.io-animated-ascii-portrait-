@@ -92,7 +92,16 @@
 
     fps: 30,
     lowPowerFps: 24,
-    intro: { duration: 1400 },
+    // Cinematic opening: characters fly in from every direction and assemble
+    // the picture (outer areas first, the face last), while the "camera"
+    // slowly pulls back. Times are in seconds except duration (ms).
+    intro: {
+      duration: 4300,      // total length of the opening (ms)
+      firstArrival: 0.9,   // when the first characters land
+      assemble: 2.6,       // how long the picture takes to build up
+      zoom: 0.12,          // camera pull-back amount (0 = none)
+      flyers: 3400,        // max flying characters (fewer on small/low-power screens)
+    },
     sparkle: { perSecondPer1000Cells: 2.2, life: 1300, max: 260 }, // soft character changes outside the face
     glints: { perMegapixel: 14, base: 2, max: 40 },                // star-like twinkles on bright background areas
     shimmer: { period: 8000, travel: 0.5, strength: 0.26 },
@@ -221,7 +230,9 @@
     base: null, baseCtx: null,  // pre-rendered still portrait
     fx: null, fxCtx: null,      // effect layer (shimmer / colour wash)
     mask: null,                 // effect mask that excludes the face
-    introStart: null,
+    intro: null,        // cinematic opening state while it plays
+    bloomStart: 0,
+    shimmerOffset: 0,
     lastFrame: 0,
     lastTick: 0,
     fps: LOW_POWER ? CONFIG.lowPowerFps : CONFIG.fps,
@@ -799,6 +810,14 @@
     });
     renderBase(G);
     sparkles.length = 0;
+    if (state.intro) {
+      // Screen changed mid-opening (rotation, toolbar): continue from the same moment.
+      const now = performance.now();
+      const elapsed = state.intro.started ? now - state.intro.start : 0;
+      const frames = state.intro.frames;
+      setupIntro(G, now);
+      Object.assign(state.intro, { started: elapsed > 0, start: now - elapsed, frames });
+    }
     drawPortrait(performance.now());
   }
 
@@ -984,7 +1003,8 @@
 
     // A soft band of light that sweeps diagonally across now and then.
     if (!state.reducedMotion) {
-      const p = ((now % CONFIG.shimmer.period) / CONFIG.shimmer.period) / CONFIG.shimmer.travel;
+      const ts = Math.max(0, now - state.shimmerOffset);
+      const p = ((ts % CONFIG.shimmer.period) / CONFIG.shimmer.period) / CONFIG.shimmer.travel;
       if (p < 1) {
         const ux = 0.88, uy = 0.48;                // direction of travel
         const band = Math.max(W, H) * 0.16;
@@ -995,6 +1015,24 @@
         gr.addColorStop(0.5, `rgba(255,248,232,${CONFIG.shimmer.strength})`);
         gr.addColorStop(1, 'rgba(255,248,232,0)');
         g.fillStyle = gr;
+        g.fillRect(0, 0, W, H);
+      }
+    }
+
+    // Soft bloom of light when the opening shot completes.
+    if (state.bloomStart) {
+      const bp = (now - state.bloomStart) / 1100;
+      if (bp >= 1) {
+        state.bloomStart = 0;
+      } else {
+        const fe = state.grid.faceEllipse;
+        const bx = (fe.x / state.grid.w) * W;
+        const by = (fe.y / state.grid.h) * H;
+        const bloom = g.createRadialGradient(bx, by, 0, bx, by, Math.max(W, H) * 0.75);
+        const a = 0.55 * Math.pow(1 - bp, 2);
+        bloom.addColorStop(0, `rgba(255,246,225,${a.toFixed(3)})`);
+        bloom.addColorStop(1, 'rgba(255,246,225,0)');
+        g.fillStyle = bloom;
         g.fillRect(0, 0, W, H);
       }
     }
@@ -1011,36 +1049,156 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** Opening animation: characters "decode" outward, the face resolves first. */
-  function drawIntro(ctx, G, now) {
-    const t = clamp((now - state.introStart) / CONFIG.intro.duration, 0, 1);
-    const ring = G.maxDist * 0.16;
-    const R = (1 - Math.pow(1 - t, 3)) * (G.maxDist + ring);
+  /* ------------------------------------------------------------------------
+   * CINEMATIC OPENING
+   * Thousands of characters stream in from all sides (and a few drop in
+   * from the "camera"), leave light trails, and land on their own spot in
+   * the picture. Each cell of the portrait appears the moment its character
+   * arrives: the outer background first, the face last. The view slowly
+   * pulls back, then a soft bloom and a light sweep finish the shot.
+   * ---------------------------------------------------------------------- */
+  const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+  const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
-    if (R - ring > 0) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(G.faceCss.x, G.faceCss.y, R - ring, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(state.base, 0, 0, G.w, G.h);
-      ctx.restore();
+  function setupIntro(G, now) {
+    const cfg = CONFIG.intro;
+    const n = G.n;
+    const I = { start: now, setupAt: now, dur: cfg.duration / 1000 };
+
+    // When each cell appears (seconds): far from the face early, face last.
+    I.delay = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const f = G.dist[i] / G.maxDist;
+      I.delay[i] = cfg.firstArrival + (1 - f) * cfg.assemble * 0.6 + Math.random() * cfg.assemble * 0.4;
     }
 
-    const ramp = state.ramp;
-    // With tiny characters there can be many thousands on the "decoding"
-    // ring; draw an evenly spread subset so the intro stays smooth.
-    const stride = Math.max(1, Math.round(G.n / 22000));
-    const offset = (Math.random() * stride) | 0;
-    for (let i = offset; i < G.n; i += stride) {
-      const dd = G.dist[i];
-      if (dd < R - ring || dd >= R || G.chars[i] === ' ') continue;
+    // Flying characters, each aimed at one cell.
+    const count = clamp(Math.round((G.w * G.h) / 330), 400, LOW_POWER ? Math.round(cfg.flyers * 0.45) : cfg.flyers);
+    const half = Math.max(1, (state.ramp.length / 2) | 0);
+    const cx0 = G.w / 2;
+    const cy0 = G.h / 2;
+    const reach = Math.hypot(G.w, G.h) / 2;
+    I.fly = [];
+    for (let k = 0; k < count; k++) {
+      let i = (Math.random() * n) | 0;
+      for (let tries = 0; tries < 4 && G.chars[i] === ' '; tries++) i = (Math.random() * n) | 0;
       const col = i % G.cols;
       const row = (i / G.cols) | 0;
-      const f = (R - dd) / ring;
-      ctx.fillStyle = rgba(G.rgb[i * 3], G.rgb[i * 3 + 1], G.rgb[i * 3 + 2], G.alpha[i] * f);
-      ctx.fillText(ramp[(ramp.length * (0.3 + Math.random() * 0.7)) | 0], (col + 0.5) * G.cellW, (row + 0.5) * G.cellH);
+      const tx = (col + 0.5) * G.cellW;
+      const ty = (row + 0.5) * G.cellH;
+      const arrive = I.delay[i];
+      const t0 = Math.max(0.05, arrive - rand(0.9, 1.7));
+      const f = { i, tx, ty, t0, d: arrive - t0, ch: state.ramp[half + ((Math.random() * half) | 0)] };
+      if (Math.random() < 0.18) {
+        // Drops in from the camera: starts large near its spot and shrinks into place.
+        f.sx = tx + rand(-0.08, 0.08) * G.w;
+        f.sy = ty + rand(-0.08, 0.08) * G.h;
+        f.cx = (f.sx + tx) / 2;
+        f.cy = (f.sy + ty) / 2;
+        f.s0 = rand(6, 11);
+      } else {
+        // Streams in from outside the screen, along a gentle curve.
+        const a = rand(0, Math.PI * 2);
+        const r = reach * rand(1.05, 1.5);
+        f.sx = cx0 + Math.cos(a) * r;
+        f.sy = cy0 + Math.sin(a) * r;
+        const bend = rand(-0.35, 0.35);
+        f.cx = (f.sx + tx) / 2 - (ty - f.sy) * bend;
+        f.cy = (f.sy + ty) / 2 + (tx - f.sx) * bend;
+        f.s0 = rand(1.8, 4.2);
+      }
+      I.fly.push(f);
     }
-    if (t >= 1) state.introStart = null;
+
+    // Reveal mask (one pixel per cell), the masked picture, and the trails.
+    I.mask = makeCanvas(G.cols, G.rows);
+    I.maskCtx = I.mask.getContext('2d');
+    I.maskData = I.maskCtx.createImageData(G.cols, G.rows);
+    for (let k = 0; k < I.maskData.data.length; k += 4) {
+      I.maskData.data[k] = 255; I.maskData.data[k + 1] = 255; I.maskData.data[k + 2] = 255;
+    }
+    I.trail = makeCanvas(Math.max(1, els.canvas.width >> 1), Math.max(1, els.canvas.height >> 1));
+    I.trailCtx = I.trail.getContext('2d');
+
+    state.intro = I;
+    document.body.classList.remove('intro-done');
+    document.body.classList.add('intro-playing');
+  }
+
+  function finishIntro(now) {
+    const I = state.intro;
+    if (I) state.introStats = { lag: Math.round(I.setupLag || 0), frames: I.frames || 0, fps: Math.round(((I.frames || 0) / Math.max(0.001, (now - I.start) / 1000)) * 10) / 10 };
+    state.intro = null;
+    state.bloomStart = now;          // soft flash of light when the shot completes
+    state.shimmerOffset = now - 200; // and a light sweep right after
+    document.body.classList.remove('intro-playing');
+    document.body.classList.add('intro-done');
+  }
+
+  function drawIntro(ctx, G, now) {
+    const I = state.intro;
+    // The clock starts on the first drawn frame, and pauses over long hiccups
+    // (slow first paint, tab switch), so the opening is never skipped.
+    if (!I.started) { I.started = true; I.start = now; I.setupLag = now - I.setupAt; }
+    if (I.last && now - I.last > 200) I.start += now - I.last - 33;
+    I.last = now;
+    I.frames = (I.frames || 0) + 1;
+    const t = (now - I.start) / 1000;
+    const bw = els.canvas.width;
+    const bh = els.canvas.height;
+
+    // 1. Which cells have appeared so far (each fades in over 0.35 s).
+    const data = I.maskData.data;
+    for (let i = 0; i < G.n; i++) {
+      const a = (t - I.delay[i]) / 0.35;
+      data[i * 4 + 3] = a <= 0 ? 0 : a >= 1 ? 255 : a * 255;
+    }
+    I.maskCtx.putImageData(I.maskData, 0, 0);
+
+    // 2. Flying characters with fading light trails.
+    const T = I.trailCtx;
+    const tw = I.trail.width;
+    const k = tw / G.w;
+    T.setTransform(1, 0, 0, 1, 0, 0);
+    T.globalCompositeOperation = 'destination-out';
+    T.fillStyle = 'rgba(0,0,0,0.3)';
+    T.fillRect(0, 0, tw, I.trail.height);
+    T.globalCompositeOperation = 'source-over';
+    T.font = G.font;
+    T.textAlign = 'center';
+    T.textBaseline = 'middle';
+    for (const f of I.fly) {
+      const p = (t - f.t0) / f.d;
+      if (p < 0 || p > 1) continue;
+      const e = easeOutCubic(p);
+      const u = 1 - e;
+      const x = u * u * f.sx + 2 * u * e * f.cx + e * e * f.tx;
+      const y = u * u * f.sy + 2 * u * e * f.cy + e * e * f.ty;
+      const sc = lerp(f.s0, 1, e);
+      const a = Math.min(1, p * 6) * (p > 0.9 ? (1 - p) * 10 : 1);
+      const c = f.i * 3;
+      const m = e * e; // colour shifts from warm white to the cell's own colour
+      T.fillStyle = rgba(lerp(255, G.rgb[c] * CONFIG.glyphBoost, m), lerp(240, G.rgb[c + 1] * CONFIG.glyphBoost, m), lerp(205, G.rgb[c + 2] * CONFIG.glyphBoost, m), a);
+      T.setTransform(k * sc, 0, 0, k * sc, x * k, y * k);
+      T.fillText(p > 0.8 ? G.chars[f.i] : f.ch, 0, 0);
+    }
+
+    // 3. Compose with a slow camera pull-back centred on the face.
+    const zoom = 1 + CONFIG.intro.zoom * (1 - easeInOutCubic(clamp(t / I.dur, 0, 1)));
+    const fx = G.faceCss.x * G.dpr;
+    const fy = G.faceCss.y * G.dpr;
+    ctx.setTransform(zoom, 0, 0, zoom, fx * (1 - zoom), fy * (1 - zoom));
+    ctx.drawImage(state.base, 0, 0);
+    ctx.globalCompositeOperation = 'destination-in';  // keep only the cells that have arrived
+    ctx.imageSmoothingEnabled = false;                 // crisp, cell by cell
+    ctx.drawImage(I.mask, 0, 0, bw, bh);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(I.trail, 0, 0, bw, bh);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    if (t >= I.dur) finishIntro(now);
   }
 
   /** Debug overlay (index.html?debug): eye ellipses, eye cells and face area. */
@@ -1080,22 +1238,18 @@
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
 
-    prepText(ctx, G);
-    if (state.introStart !== null) {
+    if (state.intro) {
       drawIntro(ctx, G, now);
-    } else {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(state.base, 0, 0);
-      prepText(ctx, G);
-      updateAndDrawSparkles(ctx, G, now, dt);
+      if (state.intro) return; // still playing; the normal effects start afterwards
     }
-
-    drawEyelids(ctx, G, state.introStart === null ? blinkClosure(now) : 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(state.base, 0, 0);
+    prepText(ctx, G);
+    updateAndDrawSparkles(ctx, G, now, dt);
+    drawEyelids(ctx, G, blinkClosure(now));
     drawEffects(now);
-    if (state.introStart === null) {
-      prepText(ctx, G);
-      updateAndDrawGlints(ctx, G, now, dt);
-    }
+    prepText(ctx, G);
+    updateAndDrawGlints(ctx, G, now, dt);
     if (DEBUG) {
       prepText(ctx, G);
       drawDebug(ctx, G);
@@ -1182,7 +1336,7 @@
     requestAnimationFrame(loop);
     // Run at full speed only while the intro or a blink is happening,
     // otherwise cap the frame rate to save battery.
-    const busy = state.introStart !== null || blink.active || (blink.next && blink.next - now < 30);
+    const busy = !!state.intro || blink.active || (blink.next && blink.next - now < 30);
     if (!busy && now - state.lastFrame < 1000 / state.fps - 1) return;
     state.lastFrame = now;
 
@@ -1252,7 +1406,8 @@
     }
 
     // After the browser blocked autoplay, the first tap/click/key starts it.
-    const gestureEvents = ['pointerup', 'touchend', 'click', 'keydown'];
+    // (Only real taps, clicks and key presses count as permission for sound.)
+    const gestureEvents = ['pointerdown', 'mousedown', 'pointerup', 'touchend', 'click', 'keydown'];
     function onGesture(e) {
       if (e.target && e.target.closest && e.target.closest('#music')) return; // the buttons handle themselves
       if (userPaused || status !== 'blocked') return;
@@ -1337,6 +1492,7 @@
    * 12. MESSAGES + FILE:// FALLBACK
    * ======================================================================== */
   function showMessage(html) {
+    document.body.classList.add('intro-done');
     els.message.innerHTML = html;
     els.message.hidden = false;
     els.canvas.style.display = 'none';
@@ -1381,7 +1537,7 @@
    *     Click both eyes on a new photo to get the CONFIG.eyes values.
    * ======================================================================== */
   function runCalibrator(img) {
-    document.body.classList.add('is-calibrating');
+    document.body.classList.add('is-calibrating', 'intro-done');
     const wrap = document.createElement('section');
     wrap.className = 'calibrator';
     wrap.innerHTML = `
@@ -1562,7 +1718,34 @@
     return w > 0.3 && w < 1 ? w : 0.6;
   }
 
+  /**
+   * Installable app. Browsers allow sound to start automatically when the
+   * site is opened from the home screen / as an installed app (Chrome, Edge,
+   * Android), so this is the one reliable way to get truly automatic music.
+   */
+  function initInstall() {
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    const btn = $('#app-install');
+    let deferred = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferred = e;
+      if (btn) btn.hidden = false;
+    });
+    window.addEventListener('appinstalled', () => { if (btn) btn.hidden = true; });
+    if (btn) {
+      btn.addEventListener('click', () => {
+        if (!deferred) return;
+        deferred.prompt();
+        deferred.userChoice.finally(() => { deferred = null; btn.hidden = true; });
+      });
+    }
+  }
+
   async function start() {
+    initInstall();
     els.stage = $('#stage');
     els.canvas = $('#ascii-canvas');
     els.message = $('#portrait-message');
@@ -1600,7 +1783,9 @@
       particles.colors = state.palette.lights.concat([[255, 244, 220]]);
 
       rebuild();
-      state.introStart = state.reducedMotion ? null : performance.now();
+      lastSize = `${window.innerWidth}x${window.innerHeight}`;
+      if (state.reducedMotion) document.body.classList.add('intro-done');
+      else setupIntro(state.grid, performance.now());
       state.ready = true;
       els.canvas.classList.add('is-visible');
     } catch (err) {

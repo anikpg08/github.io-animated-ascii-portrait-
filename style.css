@@ -206,6 +206,25 @@ body.is-ready { opacity: 1; }
 }
 
 /* ==========================================================================
+   Cinematic letterbox bars (visible during the opening shot only)
+   ========================================================================== */
+.cine-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  height: clamp(26px, 9vh, 110px);
+  background: #000;
+  pointer-events: none;
+  transition: transform 1.4s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.cine-bar--top { top: 0; }
+.cine-bar--bottom { bottom: 0; }
+
+body.intro-done .cine-bar--top { transform: translateY(-101%); }
+body.intro-done .cine-bar--bottom { transform: translateY(101%); }
+
+/* ==========================================================================
    Music control (small "glass" pill, bottom-right)
    ========================================================================== */
 .music {
@@ -281,6 +300,7 @@ body.is-ready { opacity: 1; }
 .music__btn:active { transform: scale(0.92); }
 .music__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .music__btn:disabled { cursor: not-allowed; opacity: 0.4; }
+.music__btn[hidden] { display: none; }
 
 .icon { width: 20px; height: 20px; fill: currentColor; }
 
@@ -386,6 +406,7 @@ body.is-ready { opacity: 1; }
 
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
+  .cine-bar { display: none; }
   .bg__blob,
   .portrait__canvas.is-visible,
   .music[data-state="playing"] .music__eq i,

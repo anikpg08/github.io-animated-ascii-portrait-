@@ -10,8 +10,12 @@ A responsive website that turns a photograph into a **coloured, animated ASCII-a
 - **Tiny characters, clear face.** Each character is only about 3 px wide (a little bigger than two dots), so there are tens of thousands of them on a computer screen. Each one is drawn in that spot's original colour and chosen by brightness, so the face is clearly recognisable on phones and large screens alike. It is never reshaped or retouched (see [How the face is protected](#how-the-face-is-protected)).
 - **Bright, true colours.** A wash of each cell's own colour sits under the characters, and the characters are slightly brightened (same hue), so the portrait looks bright and close to the photo rather than dark.
 - **Natural eye blinking.** Blinks happen at irregular intervals (about 2–7 seconds apart), sometimes as a double blink. Each blink lasts roughly 0.25 seconds. Only the cells over the eyes change: the upper lid comes down, the lower lid rises slightly, then both open again.
-- **Gentle animation.**
-  - The characters "decode" outward from the face when the page opens.
+- **Cinematic opening (about 4 seconds).**
+  - Black letterbox bars frame the screen.
+  - Thousands of characters stream in from every direction, leaving light trails, and a few drop in from the "camera". Each one lands on its own spot.
+  - The picture assembles cell by cell, the background first and the face last, while the view slowly pulls back.
+  - A soft bloom of light and a light sweep finish the shot, then the bars slide away.
+- **Gentle animation afterwards.**
   - A band of light sweeps across now and then, and the colours slowly breathe (these effects only brighten).
   - Star-like twinkles appear on the bright parts of the background (lights and gold decoration), and occasional characters sparkle.
   - Small light specks float upward across the picture.
@@ -19,7 +23,8 @@ A responsive website that turns a photograph into a **coloured, animated ASCII-a
   - None of these effects ever touch the face.
 - **Colours from the photo.** The background, glow and button colours are extracted from the photograph at runtime.
 - **Fully responsive.** The page works on desktop, laptop, tablet, Android and iPhone, in portrait and landscape. It never scrolls sideways, and the number of characters adapts to the screen.
-- **Background music.** `audio/anik.mp3` tries to play as soon as the page opens. It loops at 50% volume, and a small control lets visitors pause, resume and mute it. If the browser blocks autoplay, a polite hint appears and the first tap or click starts the music.
+- **Background music.** `audio/anik.mp3` tries to play the moment the page opens. It loops at 50% volume, and a small control lets visitors pause, resume and mute it. See [Automatic music](#automatic-music-what-is-possible) for when browsers allow it to start without a tap.
+- **Installable as an app.** Visitors can add the site to their home screen or install it as an app. When opened that way, Chrome and Edge let the music start automatically with sound.
 - **Efficient.** The still portrait is drawn once and reused every frame. The number of characters and the canvas resolution are capped on very large screens, animation is limited to 30 fps (24 fps on low-power devices), it pauses automatically in background tabs, and it respects "reduce motion" settings.
 - **Graceful errors.** If the photo or the music file is missing, the page explains what to do and everything else keeps working.
 
@@ -39,11 +44,15 @@ animated-ascii-portrait/
 ├── index.html                  ← the page (must stay in the top folder)
 ├── style.css                   ← all styles
 ├── script.js                   ← ASCII engine, animation, blinking, music
+├── manifest.webmanifest        ← makes the site installable as an app
+├── sw.js                       ← service worker (needed for installing; network-first)
 ├── README.md                   ← this file
 ├── GITHUB_PAGES_GUIDE.md       ← step-by-step hosting guide for beginners
 │
 ├── images/
 │   ├── portrait.jpg            ← the photograph
+│   ├── icon-192.png            ← app icon (home screen)
+│   ├── icon-512.png            ← app icon (large)
 │   └── portrait-embedded.js    ← optional copy of the photo, only for double-click viewing
 │
 ├── audio/
@@ -105,6 +114,7 @@ How the photo fills the screen is set by `fit` in `CONFIG`:
 | `gradientTint` | Strength of the artistic gradient outside the face (0 = off) |
 | `edgeChars`, `edgeThreshold` | Use `- / \| \` along strong edges for crisper detail |
 | `blink.minGap`, `maxGap`, `close`, `hold`, `open` | Blink timing in milliseconds |
+| `intro.duration`, `firstArrival`, `assemble`, `zoom`, `flyers` | Length and style of the cinematic opening |
 | `shimmer`, `sparkle`, `glints`, `particles` | Light sweep, character sparkle, background twinkles, floating specks |
 | `fps`, `lowPowerFps` | Frame-rate caps |
 
@@ -124,15 +134,27 @@ How the photo fills the screen is set by `fit` in `CONFIG`:
 
 For the full beginner walkthrough with troubleshooting, see **[GITHUB_PAGES_GUIDE.md](GITHUB_PAGES_GUIDE.md)**.
 
-## Browser autoplay limitations
+## Automatic music: what is possible
 
-Browsers protect visitors from unexpected sound, so **music cannot be guaranteed to start by itself**.
+The page calls `play()` the instant it opens. Whether the sound actually starts is decided by the **visitor's browser, not by the website**. Every major browser blocks sound on a first visit until the visitor interacts with the page, so no website can force it for everyone. This project never tries to trick or bypass that protection.
 
-- The site always tries to play immediately. In **Chrome, Edge and Android browsers**, autoplay with sound is often allowed on sites a visitor has interacted with before, and often blocked on a first visit.
-- **Safari on iPhone, iPad and Mac** usually blocks it until the visitor taps or clicks.
-- **Firefox** blocks it by default unless the visitor allows it for the site.
-- When playback is blocked, the music button pulses gently, a short hint appears, and **the first tap, click or key press anywhere** starts the music. Nothing tries to get around the browser's rules.
-- **iPhone and iPad** ignore volume set by a web page, so the 50% starting volume applies on computers and Android. iPhone visitors use the hardware volume buttons, and the mute button still works.
+**When the music starts by itself, with no tap**
+- **Installed app or home-screen icon (Chrome and Edge, on Android and computers).** Chrome allows sound when the site has been added to the home screen on mobile or installed as an app on desktop. This is the most reliable way:
+  - **Android (Chrome):** open the site, tap **⋮ → Add to Home screen** (or **Install app**), then open it from the new icon.
+  - **Computer (Chrome or Edge):** click the **install icon** at the right of the address bar, or the ⬇ button in the music control, then open the installed app.
+  - The ⬇ install button appears in the music control only in browsers that support installing.
+- **Returning visitors on Chrome or Edge desktop.** Once someone has listened on the site a few times, Chrome's media engagement score usually lets it autoplay.
+- **Firefox:** click the icon left of the address bar, then **Permissions → Autoplay → Allow Audio and Video**.
+- **Safari on Mac:** go to **Safari → Settings for this website → Auto-Play → Allow All Auto-Play**.
+
+**When a tap is still needed**
+- **First visits in a normal browser tab**, on any browser.
+- **iPhone and iPad (all browsers).** Apple always requires a tap for sound, even from the home screen.
+
+In those cases the music button pulses, a short hint appears, and the **first tap, click or key press anywhere** starts the music.
+
+**Other notes**
+- iPhone and iPad ignore volume set by a web page, so the 50% starting volume applies on computers and Android. iPhone visitors use the hardware volume buttons, and the mute button still works.
 - Pausing the music never stops the animation, and the animation never interrupts the music.
 
 ## Testing on desktop and mobile
@@ -140,7 +162,7 @@ Browsers protect visitors from unexpected sound, so **music cannot be guaranteed
 **Desktop**
 1. Open the site in Chrome, Edge, Firefox and (on a Mac) Safari.
 2. Resize the window from very wide to very narrow. The picture should always fill the window, keep the face in view, keep its proportions, and never cause sideways scrolling.
-3. Watch for about 20 seconds. You should see irregular blinks; press **B** to blink on demand.
+3. Reload and watch the cinematic opening, then wait about 20 seconds. You should see irregular blinks; press **B** to blink on demand.
 4. Check the music control: play/pause, mute and the volume slider. For a first-visit test, open a private window, where autoplay is usually blocked. You should see the hint, and a click anywhere starts the music.
 
 **Phone and tablet layouts on a computer**
@@ -171,10 +193,20 @@ Everything in a **public** GitHub repository, including `portrait.jpg`, `portrai
 | "The portrait photo could not be found" | The file must be exactly `images/portrait.jpg` (lowercase; not `.JPG` or `.jpeg`). |
 | The page says the browser blocks reading the photo | You opened it by double-clicking after changing the photo. Use a local server or regenerate `portrait-embedded.js`. |
 | The music control is greyed out | `audio/anik.mp3` is missing or misnamed. |
-| Music does not start | This is normal autoplay protection. Tap or click anywhere once. |
+| Music does not start | This is normal autoplay protection. Tap or click anywhere once, or open the site from the installed app or home-screen icon (Chrome/Edge). |
+| The site still looks old after an update | Hard-refresh (`Ctrl + F5` / `Cmd + Shift + R`). An installed app picks up the update the next time it is opened while online. |
 | The blink appears beside the eyes | Run `?calibrate` again and paste the new `eyes` settings. |
 
 ## Changelog
+
+**Version 3**
+- Cinematic opening: characters fly in from all directions and assemble the picture, with light trails, a camera pull-back, letterbox bars and a final bloom.
+- The site can be installed as an app. Opened that way in Chrome or Edge, the music starts automatically.
+- The music now starts on the very first press of a mouse button or tap.
+
+To update your GitHub repository to version 3:
+- **Replace:** `index.html`, `style.css`, `script.js`, `README.md`, `GITHUB_PAGES_GUIDE.md`
+- **Add (new):** `manifest.webmanifest` and `sw.js` in the top folder; `icon-192.png` and `icon-512.png` inside the `images` folder
 
 **Version 2**
 - The whole photo, including its background, now fills the screen.
@@ -182,5 +214,5 @@ Everything in a **public** GitHub repository, including `portrait.jpg`, `portrai
 - The look is brighter: stronger colours, light effects that only brighten, and the dark vignette removed.
 - Added twinkles on bright background areas and floating light specks.
 
-To update an existing GitHub repository, replace these four files: `index.html`, `style.css`, `script.js` and `README.md`. The `images` and `audio` folders do not change.
+(Version 2 files: `index.html`, `style.css`, `script.js`, `README.md`.)
 

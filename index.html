@@ -10,7 +10,15 @@
   <!-- Inline SVG favicon, so the site never requests a missing favicon.ico -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23081110'/%3E%3Ctext x='32' y='44' font-family='monospace' font-size='34' font-weight='700' text-anchor='middle' fill='%2376c2b8'%3E@%3C/text%3E%3C/svg%3E">
 
+  <!-- Installable as an app: opened from the home screen / app, the music can start by itself -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./images/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
   <link rel="stylesheet" href="./style.css">
+  <noscript><style>.cine-bar { display: none; }</style></noscript>
   <!-- "defer" runs the script after the page structure has been parsed -->
   <script src="./script.js" defer></script>
 </head>
@@ -39,6 +47,9 @@
     </figure>
   </main>
 
+  <!-- Cinematic letterbox bars: shown during the opening, then slide away -->
+  <div class="cine-bars" aria-hidden="true"><i class="cine-bar cine-bar--top"></i><i class="cine-bar cine-bar--bottom"></i></div>
+
   <!-- Floating light specks above the portrait (they fade out over the face) -->
   <canvas class="fx-particles" id="fx-particles" aria-hidden="true"></canvas>
 
@@ -54,6 +65,11 @@
     <button class="music__btn" id="music-mute" type="button" aria-label="Mute music" aria-pressed="false" title="Mute / unmute">
       <svg class="icon icon--sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a1 1 0 0 0 1.6-.8V5.7a1 1 0 0 0-1.6-.8L8 8.5H5a1 1 0 0 0-1 1z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <svg class="icon icon--muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a1 1 0 0 0 1.6-.8V5.7a1 1 0 0 0-1.6-.8L8 8.5H5a1 1 0 0 0-1 1z"/><path d="M17 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+
+    <!-- Appears only in browsers that can install the site as an app -->
+    <button class="music__btn" id="app-install" type="button" hidden aria-label="Install as app" title="Install as an app — the music then starts automatically">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0l-4.5-4.5a1 1 0 1 1 1.4-1.4l2.8 2.8V4a1 1 0 0 1 1-1z"/><path d="M5 17a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z"/></svg>
     </button>
 
     <label class="music__volume">

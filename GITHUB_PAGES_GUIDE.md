@@ -19,10 +19,14 @@ animated-ascii-portrait/
 ├── index.html
 ├── style.css
 ├── script.js
+├── manifest.webmanifest
+├── sw.js
 ├── README.md
 ├── GITHUB_PAGES_GUIDE.md
 ├── images/
 │   ├── portrait.jpg
+│   ├── icon-192.png
+│   ├── icon-512.png
 │   └── portrait-embedded.js
 ├── audio/
 │   └── anik.mp3
@@ -117,8 +121,10 @@ tools/
 GITHUB_PAGES_GUIDE.md
 README.md
 index.html      ← must be here, at the top level
+manifest.webmanifest
 script.js
 style.css
+sw.js
 ```
 
 - ✅ **Correct:** `index.html` is in this first list.
@@ -194,6 +200,11 @@ Every change you commit to `main` republishes the site automatically, usually wi
 **Replace a file** (for example a new photo or song):
 1. Open the folder, then click **Add file → Upload files**.
 2. Drag in the new file with **exactly the same name**.
+3. Click **Commit changes**.
+
+**Add new files inside a folder** (for example the app icons in `images`):
+1. Click the **images** folder to open it.
+2. Click **Add file → Upload files** and drag in `icon-192.png` and `icon-512.png`. They land in the folder you are viewing.
 3. Click **Commit changes**.
 
 **Delete a file:** open it, click the **⋯** menu at the top-right, choose **Delete file**, then commit.
